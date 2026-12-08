@@ -27,11 +27,8 @@ export default function TabsLayout() {
 
       <NativeTabs.Trigger name="history">
         <NativeTabs.Trigger.Label>기록</NativeTabs.Trigger.Label>
-        {/* 기록용 아이콘은 아직 없어서 템플릿의 아이콘을 임시로 써요 */}
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tabIcons/explore.png')}
-          renderingMode="template"
-        />
+        {/* sf = 아이폰에 기본으로 들어 있는 아이콘(SF Symbols)의 이름이에요. "clock"은 시계 모양 */}
+        <NativeTabs.Trigger.Icon sf="clock" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );

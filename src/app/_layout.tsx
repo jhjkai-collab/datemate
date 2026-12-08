@@ -23,6 +23,12 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         {/* (tabs) = 홈·기록 하단 탭이 있는 화면 묶음. 입장 후에는 뒤로 가기 제스처로 돌아오지 않게 막아요 */}
         <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
+        {/* session/new = 새 만남 만들기 화면. 이 화면만 위쪽 제목줄을 보여 줘서 "‹ 뒤로" 버튼이 생겨요.
+            headerBackTitle: 뒤로 버튼 옆 글자 */}
+        <Stack.Screen
+          name="session/new"
+          options={{ headerShown: true, title: '새 만남', headerBackTitle: '홈' }}
+        />
       </Stack>
       <AnimatedSplashOverlay />
     </ThemeProvider>
