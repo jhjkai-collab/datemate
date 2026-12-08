@@ -19,6 +19,11 @@ create table if not exists public.sessions (
   tastes text[] not null check (cardinality(tastes) >= 1)
 );
 
+-- 앱(anon)이 이 표에 "접근할 권한" 자체를 줘요.
+-- 요즘 Supabase 프로젝트는 새 표를 자동으로 열어 주지 않아서, 이 줄이 없으면 "permission denied" 오류가 나요.
+-- (수정 update·삭제 delete 권한은 주지 않아요)
+grant select, insert on public.sessions to anon;
+
 -- RLS(행 수준 보안): 표를 기본으로 잠가 두고, 아래 규칙(policy)으로 허락한 일만 할 수 있게 해요.
 alter table public.sessions enable row level security;
 

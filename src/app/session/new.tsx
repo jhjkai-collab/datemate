@@ -84,9 +84,11 @@ export default function NewSessionScreen() {
       // 저장된 만남 화면으로 "바꿔치기". 그 화면에서 뒤로 가면 입력 화면이 아니라 홈으로 가요.
       router.replace(`/session/${saved.id}`);
     } catch (error) {
-      // 인터넷이 끊겼거나, 표를 아직 안 만들었거나 등등. 개발자용 기록을 남기고 사용자에게 알려 줘요.
+      // 인터넷이 끊겼거나, 권한이 없거나 등등. 개발자용 기록을 남기고 사용자에게 알려 줘요.
       console.warn('만남 저장 실패:', error);
-      Alert.alert('저장하지 못했어요', '인터넷 연결을 확인하고 다시 눌러 주세요.');
+      // __DEV__: 개발 중(Expo Go)일 때만 true. 개발 중에는 진짜 오류 내용을 같이 보여 줘서 원인을 찾기 쉽게 해요.
+      const detail = __DEV__ && error instanceof Object && 'message' in error ? `\n\n(${String(error.message)})` : '';
+      Alert.alert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
       setIsSaving(false);
     }
   }
