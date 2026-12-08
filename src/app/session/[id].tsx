@@ -2,16 +2,19 @@
 // 파일 이름의 [id] 는 "이 자리에 아무 값이나 올 수 있다"는 뜻이에요. (동적 경로)
 // 예: 주소가 /session/3f9c1e2a-... 이면 id = "3f9c1e2a-..." 가 돼요.
 // 파일 하나로 만남마다 다른 화면을 보여 줄 수 있어요.
-// 5번 기능에서 이 화면 아래에 추천 장소 목록을 붙일 거예요.
+// 위에는 만남 정보, 아래에는 카카오에서 찾은 추천 장소 10개를 보여 줘요. (5번 기능)
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { PlaceCard } from '@/components/place-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { Place } from '@/types/place';
 import { formatBudgetLimit, formatMeetAt, formatTasteLines } from '@/utils/format';
+import { searchPlaces } from '@/utils/kakao';
 import { getSession, type Session } from '@/utils/sessions';
 
 export default function SessionScreen() {
@@ -71,15 +74,62 @@ export default function SessionScreen() {
           </ThemedText>
         </View>
 
-        <ThemedText themeColor="textSecondary">
-          곧 여기서 추천 장소를 보고, 친구를 초대할 수 있어요.
+        {/* 추천 장소 목록 (5번 기능) */}
+        <ThemedText type="smallBold" style={styles.sectionTitle}>
+          추천 장소
         </ThemedText>
+        <PlaceList session={session} />
       </ScrollView>
     </ThemedView>
   );
 }
 
+// 추천 장소 목록 부분만 따로 떼어 낸 작은 부품이에요.
+// 만남 정보(session)를 받아서 카카오에서 장소를 찾고, 카드로 보여 줘요.
+function PlaceList({ session }: { session: Session }) {
+  // 'loading' = 찾는 중, string = 오류 문구, Place[] = 찾은 장소 목록
+  const [places, setPlaces] = useState<'loading' | string | Place[]>('loading');
+
+  useEffect(() => {
+    searchPlaces(session.area, session.tastes)
+      .then(setPlaces)
+      .catch((error) => {
+        console.warn('장소 검색 실패:', error);
+        // 개발 중(__DEV__)에는 진짜 오류 내용을 보여 줘서 원인을 찾기 쉽게 해요.
+        const detail = __DEV__ && error instanceof Error ? `\n(${error.message})` : '';
+        setPlaces(`장소를 불러오지 못했어요.${detail}`);
+      });
+  }, [session.area, session.tastes]);
+
+  if (places === 'loading') return <ActivityIndicator />;
+  // typeof 값 === 'string' : 글자인지 확인. 글자면 오류 문구예요.
+  if (typeof places === 'string') {
+    return <ThemedText themeColor="textSecondary">{places}</ThemedText>;
+  }
+  if (places.length === 0) {
+    return (
+      <ThemedText themeColor="textSecondary">
+        이 지역에서 맞는 장소를 찾지 못했어요. 지역 이름을 바꿔서 다시 만들어 보세요.
+      </ThemedText>
+    );
+  }
+
+  return (
+    <View style={styles.list}>
+      <ThemedText type="small" themeColor="textSecondary">
+        카카오 검색 정확도순이에요. 지도 버튼을 눌러 리뷰를 확인해 보세요.
+      </ThemedText>
+      {/* map의 두 번째 값 index는 0부터 세는 순서예요. 그래서 +1 해서 1등부터 보여 줘요 */}
+      {places.map((place, index) => (
+        <PlaceCard key={place.id} place={place} rank={index + 1} />
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  sectionTitle: { marginTop: Spacing.two },
+  list: { gap: Spacing.two },
   container: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
   content: { padding: Spacing.four, gap: Spacing.three },
