@@ -16,7 +16,7 @@ import {
   BUDGET_MAX,
   BUDGET_MIN,
   BUDGET_STEP,
-  TASTE_OPTIONS,
+  TASTE_GROUPS,
 } from '@/constants/session-options';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -66,19 +66,24 @@ export default function NewSessionScreen() {
     // 입력값을 설계도(SessionDraft) 모양으로 묶어요. 4번 기능에서 이걸 그대로 저장할 거예요.
     const draft: SessionDraft = { meetAt, area: trimmedArea, budgetPerPerson: budget, tastes };
 
-    // id → 사람이 읽는 글자로 바꿔서 보여 줘요. filter: 조건에 맞는 것만 남기기, map: 하나씩 바꾸기
     // 10만원 끝까지 밀었으면 "10만원 이상", 아니면 "35,000원 까지"
     const budgetLabel =
       draft.budgetPerPerson >= BUDGET_MAX
         ? formatBudget(draft.budgetPerPerson)
         : `${formatBudget(draft.budgetPerPerson)} 까지`;
-    const tasteLabels = TASTE_OPTIONS.filter((o) => draft.tastes.includes(o.id))
-      .map((o) => o.label)
-      .join(', ');
+
+    // 묶음마다 고른 것만 글자로 모아요. 예: "🍽️ 밥: 한식, 일식"
+    // filter: 조건에 맞는 것만 남기기, map: 하나씩 바꾸기, join: 목록을 글자 하나로 잇기
+    const tasteLines = TASTE_GROUPS.map((group) => {
+      const picked = group.options.filter((o) => draft.tastes.includes(o.id)).map((o) => o.label);
+      return picked.length > 0 ? `${group.title}: ${picked.join(', ')}` : null; // 안 고른 묶음은 null
+    })
+      .filter((line) => line !== null) // null(안 고른 묶음)은 빼요
+      .join('\n');
 
     Alert.alert(
       '이렇게 만들까요?',
-      `📅 ${formatMeetAt(draft.meetAt)}\n📍 ${draft.area}\n💰 1인 ${budgetLabel}\n😋 ${tasteLabels}\n\n(저장은 다음 단계에서 연결해요)`,
+      `📅 ${formatMeetAt(draft.meetAt)}\n📍 ${draft.area}\n💰 1인 ${budgetLabel}\n${tasteLines}\n\n(저장은 다음 단계에서 연결해요)`,
     );
   }
 
@@ -150,21 +155,30 @@ export default function NewSessionScreen() {
           </View>
         </View>
 
-        {/* 4. 취향: 여러 개 고를 수 있어요 */}
+        {/* 4. 취향: 밥·카페·놀거리 묶음마다 여러 개 고를 수 있고, 안 고르는 묶음이 있어도 돼요 */}
         <View style={styles.section}>
-          <ThemedText type="smallBold">뭐 먹고 싶어요? (여러 개 가능)</ThemedText>
-          <View style={styles.chips}>
-            {/* map: 목록의 항목 하나하나를 칩 하나씩으로 바꿔서 그려요.
-                key: React가 각 칩을 구별하려고 쓰는 이름표 */}
-            {TASTE_OPTIONS.map((option) => (
-              <Chip
-                key={option.id}
-                label={option.label}
-                selected={tastes.includes(option.id)}
-                onPress={() => toggleTaste(option.id)}
-              />
-            ))}
-          </View>
+          <ThemedText type="smallBold">뭐 할까요? (여러 개 가능)</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            필요 없는 건 비워 두세요. 밥만 먹거나 놀기만 해도 괜찮아요.
+          </ThemedText>
+          {/* 바깥 map: 묶음(밥·카페·놀거리) 하나마다 제목 + 칩 줄을 그려요 */}
+          {TASTE_GROUPS.map((group) => (
+            <View key={group.title} style={styles.group}>
+              <ThemedText type="small">{group.title}</ThemedText>
+              <View style={styles.chips}>
+                {/* 안쪽 map: 묶음 안의 선택지 하나하나를 칩 하나씩으로 그려요.
+                    key: React가 각 칩을 구별하려고 쓰는 이름표 */}
+                {group.options.map((option) => (
+                  <Chip
+                    key={option.id}
+                    label={option.label}
+                    selected={tastes.includes(option.id)}
+                    onPress={() => toggleTaste(option.id)}
+                  />
+                ))}
+              </View>
+            </View>
+          ))}
         </View>
 
         {/* 다음 버튼 */}
@@ -180,7 +194,7 @@ export default function NewSessionScreen() {
         </Pressable>
         {!canSubmit && (
           <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-            지역과 취향을 골라 주세요.
+            지역을 쓰고, 하고 싶은 걸 하나 이상 골라 주세요.
           </ThemedText>
         )}
       </ScrollView>
@@ -192,6 +206,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: Spacing.four, gap: Spacing.four },
   section: { gap: Spacing.two },
+  group: { gap: Spacing.one, marginTop: Spacing.one },
   pickerHost: { width: '100%' },
   // 왼쪽 글자와 오른쪽 글자를 양 끝으로 벌려 놓는 줄
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

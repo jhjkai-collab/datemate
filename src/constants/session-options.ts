@@ -8,17 +8,47 @@ export const BUDGET_MAX = 100000; // 오른쪽 끝 (10만원)
 export const BUDGET_STEP = 5000; // 한 칸 움직일 때마다 5천원씩
 export const BUDGET_DEFAULT = 30000; // 처음 위치 (3만원)
 
-// id: 프로그램이 알아보는 이름 (저장할 때 이 값을 써요)
-// label: 사람에게 보여 주는 글자
-export const TASTE_OPTIONS: { id: TasteId; label: string }[] = [
-  { id: 'korean', label: '🍚 한식' },
-  { id: 'western', label: '🍝 양식' },
-  { id: 'chinese', label: '🥟 중식' },
-  { id: 'japanese', label: '🍣 일식' },
-  { id: 'cafe', label: '☕ 카페' },
-  { id: 'bar', label: '🍺 술집' },
-  { id: 'etc', label: '✨ 기타' },
+// 선택지 하나의 모양. id: 프로그램이 알아보는 이름(저장할 때 씀), label: 사람에게 보여 주는 글자
+export type TasteOption = { id: TasteId; label: string };
+
+// 선택지 묶음의 모양. 묶음마다 제목과 선택지 목록이 있어요.
+export type TasteGroup = { title: string; options: TasteOption[] };
+
+// 밥·카페·놀거리 세 묶음. 묶음은 하나도 안 골라도 돼요. (밥만, 놀기만 하는 만남도 가능)
+export const TASTE_GROUPS: TasteGroup[] = [
+  {
+    title: '🍽️ 밥',
+    options: [
+      { id: 'korean', label: '한식' },
+      { id: 'western', label: '양식' },
+      { id: 'chinese', label: '중식' },
+      { id: 'japanese', label: '일식' },
+      { id: 'food_etc', label: '기타' },
+    ],
+  },
+  {
+    title: '☕ 카페·술',
+    options: [
+      { id: 'cafe', label: '카페' },
+      { id: 'bar', label: '술집' },
+    ],
+  },
+  {
+    title: '🎉 놀거리',
+    options: [
+      { id: 'movie', label: '영화관' },
+      { id: 'exhibition', label: '전시' },
+      { id: 'escape_room', label: '방탈출' },
+      { id: 'board_game', label: '보드게임카페' },
+      { id: 'park', label: '공원' },
+      { id: 'karaoke', label: '노래방' },
+      { id: 'play_etc', label: '기타' },
+    ],
+  },
 ];
+
+// 세 묶음을 한 줄로 펼친 전체 목록. flatMap: 목록 안의 목록을 하나로 합쳐요.
+export const ALL_TASTE_OPTIONS: TasteOption[] = TASTE_GROUPS.flatMap((group) => group.options);
 
 // 지역 이름의 최소 글자 수 (예: "홍대"는 2글자)
 export const AREA_MIN_LENGTH = 2;
