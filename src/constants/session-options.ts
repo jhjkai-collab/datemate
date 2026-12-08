@@ -34,15 +34,14 @@ export const TASTE_GROUPS: TasteGroup[] = [
     ],
   },
   {
+    // 너무 잘게 나누지 않고 굵직하게만 나눠요. 세부 장소(방탈출, 볼링장 등)는 추천 단계에서 찾아 줘요.
     title: '🎉 놀거리',
     options: [
-      { id: 'movie', label: '영화관' },
-      { id: 'exhibition', label: '전시' },
-      { id: 'escape_room', label: '방탈출' },
-      { id: 'board_game', label: '보드게임카페' },
-      { id: 'park', label: '공원' },
-      { id: 'karaoke', label: '노래방' },
-      { id: 'play_etc', label: '기타' },
+      { id: 'movie', label: '영화' },
+      { id: 'pc_bang', label: '피시방' },
+      { id: 'indoor', label: '실내 놀거리' }, // 방탈출, 보드게임, 노래방, 전시 같은 곳
+      { id: 'outdoor', label: '야외 나들이' }, // 공원, 산책, 한강 같은 곳
+      { id: 'activity', label: '액티비티' }, // 볼링, 클라이밍, 스포츠 같은 몸 쓰는 놀이
     ],
   },
 ];

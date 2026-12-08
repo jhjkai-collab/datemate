@@ -15,12 +15,10 @@ export type TasteId =
   | 'bar'
   // 🎉 놀거리
   | 'movie'
-  | 'exhibition'
-  | 'escape_room'
-  | 'board_game'
-  | 'park'
-  | 'karaoke'
-  | 'play_etc';
+  | 'pc_bang'
+  | 'indoor'
+  | 'outdoor'
+  | 'activity';
 
 // 세션 만들기 화면에서 사용자가 입력하는 내용 전체
 export type SessionDraft = {
