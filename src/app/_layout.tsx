@@ -34,6 +34,11 @@ export default function RootLayout() {
           name="session/[id]"
           options={{ headerShown: true, title: '우리 만남', headerBackTitle: '홈' }}
         />
+        {/* join/[id] = 링크로 들어온 친구가 보는 참여 화면 */}
+        <Stack.Screen
+          name="join/[id]"
+          options={{ headerShown: true, title: '만남 참여', headerBackTitle: '홈' }}
+        />
       </Stack>
       <AnimatedSplashOverlay />
     </ThemeProvider>

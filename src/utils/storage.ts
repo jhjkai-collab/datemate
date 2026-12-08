@@ -27,3 +27,25 @@ export async function saveNickname(nickname: string): Promise<void> {
 export async function clearNickname(): Promise<void> {
   await AsyncStorage.removeItem(NICKNAME_KEY);
 }
+
+// ── 만남별 "나의 참여자 id" (6번 기능) ──
+// 만남마다 이름표가 달라요. 예: "datemate:participant:3f9c1e2a-..."
+// 백틱(`)으로 감싼 글자 안의 ${...}에는 변수 값이 들어가요.
+function participantKey(sessionId: string): string {
+  return `datemate:participant:${sessionId}`;
+}
+
+// 이 만남에서 내 참여자 id를 기억해요.
+export async function saveParticipantId(sessionId: string, participantId: string): Promise<void> {
+  await AsyncStorage.setItem(participantKey(sessionId), participantId);
+}
+
+// 이 만남에서 내 참여자 id를 꺼내요. 참여한 적이 없으면 null.
+export async function loadParticipantId(sessionId: string): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(participantKey(sessionId));
+  } catch (error) {
+    console.warn('참여자 id를 불러오지 못했어요:', error);
+    return null;
+  }
+}

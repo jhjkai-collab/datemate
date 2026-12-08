@@ -1,6 +1,7 @@
 // 만남(세션)을 Supabase의 sessions 표에 저장하고, 다시 불러오는 함수들이에요.
 import { supabase } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
+import { joinSession } from '@/utils/participants';
 
 // 데이터베이스에 저장된 한 줄(행)의 모양.
 // 데이터베이스는 칸 이름을 snake_case(밑줄)로 쓰고, 날짜를 글자(ISO 형식)로 돌려줘요.
@@ -52,7 +53,11 @@ export async function createSession(draft: SessionDraft, hostNickname: string): 
     .single(); // 한 줄만 받을 거라고 알려 줘요
 
   if (error) throw error;
-  return fromRow(data as SessionRow);
+  const session = fromRow(data as SessionRow);
+
+  // 만든 사람도 첫 번째 참여자로 등록해요. (그래야 참여자 목록과 투표에 같이 들어가요)
+  await joinSession(session.id, hostNickname);
+  return session;
 }
 
 // 고유 번호(id)로 만남 하나를 불러와요. 없으면 null을 돌려줘요.

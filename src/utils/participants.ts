@@ -1,0 +1,47 @@
+// 만남에 참여하고, 참여자 목록을 불러오는 함수들이에요. (6번 기능)
+import { supabase } from '@/lib/supabase';
+import { loadParticipantId, saveParticipantId } from '@/utils/storage';
+
+// 앱에서 쓰는 참여자 한 명의 모양
+export type Participant = {
+  id: string;
+  nickname: string;
+};
+
+// 같은 만남에 같은 닉네임이 이미 있을 때 던지는 오류 (화면에서 "다른 닉네임을 써 주세요"라고 알려 주려고요)
+export class NicknameTakenError extends Error {}
+
+// 만남에 참여해요. 성공하면 "이 만남에서 나는 누구인지(참여자 id)"를 폰에 기억해 둬요.
+export async function joinSession(sessionId: string, nickname: string): Promise<Participant> {
+  const { data, error } = await supabase
+    .from('participants')
+    .insert({ session_id: sessionId, nickname })
+    .select('id, nickname') // 넣은 줄에서 id와 nickname만 돌려받아요
+    .single();
+
+  if (error) {
+    // 23505 = 데이터베이스의 "이미 같은 값이 있어요(unique 위반)" 오류 번호
+    if (error.code === '23505') throw new NicknameTakenError('이미 있는 닉네임이에요.');
+    throw error;
+  }
+
+  await saveParticipantId(sessionId, data.id);
+  return data;
+}
+
+// 이 만남의 참여자 목록을 참여한 순서대로 불러와요.
+export async function listParticipants(sessionId: string): Promise<Participant[]> {
+  const { data, error } = await supabase
+    .from('participants')
+    .select('id, nickname')
+    .eq('session_id', sessionId)
+    .order('created_at'); // 먼저 참여한 사람부터
+
+  if (error) throw error;
+  return data;
+}
+
+// 내가 이 만남의 참여자인지 확인해요. 폰에 기억된 참여자 id가 있으면 참여한 거예요.
+export async function isJoined(sessionId: string): Promise<boolean> {
+  return (await loadParticipantId(sessionId)) !== null;
+}
