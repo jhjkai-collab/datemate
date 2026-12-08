@@ -29,6 +29,11 @@ export default function RootLayout() {
           name="session/new"
           options={{ headerShown: true, title: '새 만남', headerBackTitle: '홈' }}
         />
+        {/* session/[id] = 저장된 만남 화면. [id] 자리에 만남의 고유 번호가 들어가요 */}
+        <Stack.Screen
+          name="session/[id]"
+          options={{ headerShown: true, title: '우리 만남', headerBackTitle: '홈' }}
+        />
       </Stack>
       <AnimatedSplashOverlay />
     </ThemeProvider>

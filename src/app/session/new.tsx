@@ -1,9 +1,9 @@
-// ⭐ 새 만남 만들기 화면 (3번 기능)
+// ⭐ 새 만남 만들기 화면 (3·4번 기능)
 // 파일 위치가 src/app/session/new.tsx 라서 이 화면의 주소는 "/session/new"예요.
-// 날짜·시간, 지역, 예산(1인 기준), 취향을 입력받아요.
-// 입력한 내용을 Supabase에 저장하는 건 4번 기능에서 만들어요. 지금은 확인 창으로 보여 주기만 해요.
+// 날짜·시간, 지역, 예산(1인 기준), 취향을 입력받고, "다음"을 누르면 Supabase에 저장해요.
 import { DatePicker, Host, Slider } from '@expo/ui/swift-ui';
 import { datePickerStyle, environment } from '@expo/ui/swift-ui/modifiers';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -20,8 +20,11 @@ import {
 } from '@/constants/session-options';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
-import { formatBudget, formatMeetAt } from '@/utils/format';
+import { formatBudget } from '@/utils/format';
+import { createSession } from '@/utils/sessions';
+import { loadNickname } from '@/utils/storage';
 
 // 처음에 보여 줄 날짜·시간: 오늘 저녁 7시. 이미 7시가 지났으면 내일 저녁 7시.
 function defaultMeetAt(): Date {
@@ -41,6 +44,7 @@ export default function NewSessionScreen() {
   const [area, setArea] = useState('');
   const [budget, setBudget] = useState<number>(BUDGET_DEFAULT); // 1인 예산 (원)
   const [tastes, setTastes] = useState<TasteId[]>([]); // 처음엔 빈 목록
+  const [isSaving, setIsSaving] = useState(false); // 저장하는 중인지
 
   // 취향 칩을 눌렀을 때: 이미 골랐으면 빼고, 안 골랐으면 넣어요. (켜고 끄기)
   function toggleTaste(id: TasteId) {
@@ -60,31 +64,31 @@ export default function NewSessionScreen() {
     setBudget(Math.round(value / BUDGET_STEP) * BUDGET_STEP);
   }
 
-  function handleSubmit() {
-    if (!canSubmit) return;
+  // "다음"을 누르면: Supabase에 저장 → 성공하면 저장된 만남 화면으로 이동
+  async function handleSubmit() {
+    if (!canSubmit || isSaving) return; // 저장 중에 또 누르면 두 번 저장되니까 막아요
 
-    // 입력값을 설계도(SessionDraft) 모양으로 묶어요. 4번 기능에서 이걸 그대로 저장할 거예요.
+    // .env에 Supabase 주소·키를 아직 안 넣었으면 안내만 해요.
+    if (!isSupabaseConfigured) {
+      Alert.alert('Supabase 연결 전이에요', '.env 파일에 Supabase 주소와 키를 넣어 주세요.');
+      return;
+    }
+
+    // 입력값을 설계도(SessionDraft) 모양으로 묶어요.
     const draft: SessionDraft = { meetAt, area: trimmedArea, budgetPerPerson: budget, tastes };
 
-    // 10만원 끝까지 밀었으면 "10만원 이상", 아니면 "35,000원 까지"
-    const budgetLabel =
-      draft.budgetPerPerson >= BUDGET_MAX
-        ? formatBudget(draft.budgetPerPerson)
-        : `${formatBudget(draft.budgetPerPerson)} 까지`;
-
-    // 묶음마다 고른 것만 글자로 모아요. 예: "🍽️ 밥: 한식, 일식"
-    // filter: 조건에 맞는 것만 남기기, map: 하나씩 바꾸기, join: 목록을 글자 하나로 잇기
-    const tasteLines = TASTE_GROUPS.map((group) => {
-      const picked = group.options.filter((o) => draft.tastes.includes(o.id)).map((o) => o.label);
-      return picked.length > 0 ? `${group.title}: ${picked.join(', ')}` : null; // 안 고른 묶음은 null
-    })
-      .filter((line) => line !== null) // null(안 고른 묶음)은 빼요
-      .join('\n');
-
-    Alert.alert(
-      '이렇게 만들까요?',
-      `📅 ${formatMeetAt(draft.meetAt)}\n📍 ${draft.area}\n💰 1인 ${budgetLabel}\n${tasteLines}\n\n(저장은 다음 단계에서 연결해요)`,
-    );
+    setIsSaving(true);
+    try {
+      const nickname = (await loadNickname()) ?? '';
+      const saved = await createSession(draft, nickname);
+      // 저장된 만남 화면으로 "바꿔치기". 그 화면에서 뒤로 가면 입력 화면이 아니라 홈으로 가요.
+      router.replace(`/session/${saved.id}`);
+    } catch (error) {
+      // 인터넷이 끊겼거나, 표를 아직 안 만들었거나 등등. 개발자용 기록을 남기고 사용자에게 알려 줘요.
+      console.warn('만남 저장 실패:', error);
+      Alert.alert('저장하지 못했어요', '인터넷 연결을 확인하고 다시 눌러 주세요.');
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -184,13 +188,13 @@ export default function NewSessionScreen() {
         {/* 다음 버튼 */}
         <Pressable
           onPress={handleSubmit}
-          disabled={!canSubmit}
+          disabled={!canSubmit || isSaving}
           style={({ pressed }) => [
             styles.button,
-            !canSubmit && styles.buttonDisabled,
+            (!canSubmit || isSaving) && styles.buttonDisabled,
             pressed && styles.buttonPressed,
           ]}>
-          <ThemedText style={styles.buttonText}>다음</ThemedText>
+          <ThemedText style={styles.buttonText}>{isSaving ? '저장 중…' : '만남 만들기'}</ThemedText>
         </Pressable>
         {!canSubmit && (
           <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>

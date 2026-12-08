@@ -1,0 +1,68 @@
+// 만남(세션)을 Supabase의 sessions 표에 저장하고, 다시 불러오는 함수들이에요.
+import { supabase } from '@/lib/supabase';
+import type { SessionDraft, TasteId } from '@/types/session';
+
+// 데이터베이스에 저장된 한 줄(행)의 모양.
+// 데이터베이스는 칸 이름을 snake_case(밑줄)로 쓰고, 날짜를 글자(ISO 형식)로 돌려줘요.
+type SessionRow = {
+  id: string;
+  created_at: string;
+  host_nickname: string;
+  meet_at: string;
+  area: string;
+  budget_per_person: number;
+  tastes: TasteId[];
+};
+
+// 앱 안에서 쓰는 "저장된 만남"의 모양. 입력 내용(SessionDraft)에 id, 닉네임, 만든 시각이 더해져요.
+// & 는 "두 설계도를 합친다"는 뜻이에요.
+export type Session = SessionDraft & {
+  id: string;
+  hostNickname: string;
+  createdAt: Date;
+};
+
+// 데이터베이스 모양(SessionRow) → 앱 모양(Session)으로 바꿔요.
+function fromRow(row: SessionRow): Session {
+  return {
+    id: row.id,
+    createdAt: new Date(row.created_at),
+    hostNickname: row.host_nickname,
+    meetAt: new Date(row.meet_at),
+    area: row.area,
+    budgetPerPerson: row.budget_per_person,
+    tastes: row.tastes,
+  };
+}
+
+// 새 만남을 저장하고, 저장된 결과(고유 번호 id 포함)를 돌려줘요.
+// 실패하면 오류를 던져요(throw). 부르는 쪽에서 try/catch로 잡아서 안내를 보여 줘요.
+export async function createSession(draft: SessionDraft, hostNickname: string): Promise<Session> {
+  const { data, error } = await supabase
+    .from('sessions') // sessions 표에
+    .insert({
+      // 한 줄을 넣어요
+      host_nickname: hostNickname,
+      meet_at: draft.meetAt.toISOString(), // Date → "2026-12-08T10:00:00.000Z" 같은 글자
+      area: draft.area,
+      budget_per_person: draft.budgetPerPerson,
+      tastes: draft.tastes,
+    })
+    .select() // 넣은 줄을 다시 돌려 달라고 해요 (자동으로 만들어진 id를 알기 위해)
+    .single(); // 한 줄만 받을 거라고 알려 줘요
+
+  if (error) throw error;
+  return fromRow(data as SessionRow);
+}
+
+// 고유 번호(id)로 만남 하나를 불러와요. 없으면 null을 돌려줘요.
+export async function getSession(id: string): Promise<Session | null> {
+  const { data, error } = await supabase
+    .from('sessions')
+    .select('*') // 모든 칸을
+    .eq('id', id) // id가 같은 줄만
+    .maybeSingle(); // 0줄 또는 1줄 (없으면 null)
+
+  if (error) throw error;
+  return data ? fromRow(data as SessionRow) : null;
+}
