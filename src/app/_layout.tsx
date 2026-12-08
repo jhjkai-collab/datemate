@@ -1,18 +1,30 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+// 앱 전체를 감싸는 "가장 바깥 틀"이에요.
+// Expo Router에서는 src/app 폴더의 파일 하나하나가 화면이 되고,
+// _layout.tsx는 그 화면들을 어떻게 보여 줄지(쌓을지, 탭으로 할지) 정해요.
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
 
+// 앱이 켜질 때 나오는 로고 화면(스플래시)을 바로 닫지 않고 잠깐 유지해요.
+// AnimatedSplashOverlay가 애니메이션이 끝나면 닫아 줘요.
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+export default function RootLayout() {
+  // 폰이 다크 모드인지 라이트 모드인지 알아내요.
   const colorScheme = useColorScheme();
+
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      {/* Stack: 화면을 카드처럼 위로 쌓는 방식. headerShown: false는 위쪽 제목줄을 숨긴다는 뜻 */}
+      <Stack screenOptions={{ headerShown: false }}>
+        {/* index = 닉네임 입장 화면 */}
+        <Stack.Screen name="index" />
+        {/* (tabs) = 홈·기록 하단 탭이 있는 화면 묶음. 입장 후에는 뒤로 가기 제스처로 돌아오지 않게 막아요 */}
+        <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
+      </Stack>
       <AnimatedSplashOverlay />
-      <AppTabs />
     </ThemeProvider>
   );
 }

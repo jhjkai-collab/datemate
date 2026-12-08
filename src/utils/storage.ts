@@ -1,0 +1,29 @@
+// 기기(아이폰)에 닉네임을 저장하고 불러오는 함수들이에요.
+// AsyncStorage는 "이름표(key) → 값(value)" 형태로 글자를 폰 안에 저장해 주는 도구예요.
+// 앱을 껐다 켜도 지워지지 않아요. (앱을 삭제하면 같이 지워져요.)
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// 저장할 때 붙이는 이름표. 오타가 나지 않게 상수로 한 번만 정해 둬요.
+const NICKNAME_KEY = 'datemate:nickname';
+
+// 저장된 닉네임을 꺼내요. 저장된 게 없으면 null(값 없음)을 돌려줘요.
+// async/await: 저장소 읽기는 시간이 조금 걸려서, "끝날 때까지 기다렸다가" 결과를 받는 문법이에요.
+export async function loadNickname(): Promise<string | null> {
+  try {
+    return await AsyncStorage.getItem(NICKNAME_KEY);
+  } catch (error) {
+    // 읽다가 문제가 생겨도 앱이 멈추지 않게, 기록만 남기고 "없음"으로 처리해요.
+    console.warn('닉네임을 불러오지 못했어요:', error);
+    return null;
+  }
+}
+
+// 닉네임을 폰에 저장해요.
+export async function saveNickname(nickname: string): Promise<void> {
+  await AsyncStorage.setItem(NICKNAME_KEY, nickname);
+}
+
+// 저장된 닉네임을 지워요. (나중에 "닉네임 바꾸기"나 테스트할 때 사용)
+export async function clearNickname(): Promise<void> {
+  await AsyncStorage.removeItem(NICKNAME_KEY);
+}

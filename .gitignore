@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# API 키 같은 비밀값 파일 (절대 git에 올리지 않기)
+.env
