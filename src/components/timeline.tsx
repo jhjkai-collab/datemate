@@ -130,6 +130,7 @@ function layoutRows(meetAt: Date, slots: Slot[], count: number, completed: boole
 
 // ── 왼쪽 점선 기둥 ──
 // 작은 막대를 여러 개 세로로 쌓아서 점선처럼 보이게 해요. 넘치는 건 overflow: hidden으로 잘라요.
+// ⚠️ 예전엔 막대 60개의 높이(약 480px)만큼 줄이 길어지는 문제가 있었어요. 그래서 absolute로 바꿨어요.
 // color: 점선 색 (안 주면 회색). 도보 구간은 초록색이에요.
 function Rail({ dot, filled, color }: { dot: boolean; filled?: boolean; color?: string }) {
   const theme = useTheme();
@@ -144,7 +145,7 @@ function Rail({ dot, filled, color }: { dot: boolean; filled?: boolean; color?: 
           ]}
         />
       )}
-      <View style={styles.dashes}>
+      <View style={[styles.dashes, dot && styles.dashesBelowDot]}>
         {Array.from({ length: 60 }, (_, k) => (
           <View
             key={k}
@@ -281,34 +282,35 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
           )}
         </View>
 
-        {/* 확정된 장소: 한 줄짜리 납작한 상자. 왼쪽은 이름·주소, 오른쪽은 지도 버튼 */}
+        {/* 확정된 장소 */}
         {slot.confirmed && (
           <View style={styles.confirmed}>
-            <View style={styles.flex}>
-              <ThemedText type="smallBold" style={styles.white} numberOfLines={1}>
-                ✅ {slot.confirmed.name}
-              </ThemedText>
-              <ThemedText type="small" style={styles.whiteSoft} numberOfLines={1}>
-                {slot.confirmed.address}
-              </ThemedText>
-            </View>
-            <Pressable
-              onPress={() => openMap(slot.confirmed!)}
-              style={({ pressed }) => [styles.mapPill, pressed && { opacity: 0.7 }]}>
-              <ThemedText type="small" style={styles.blue}>
-                🗺️ 지도
-              </ThemedText>
-            </Pressable>
-          </View>
-        )}
-        {slot.confirmed && isHost && !completed && (
-          <Pressable
-            onPress={() => props.onConfirm(slot, null)}
-            style={({ pressed }) => [styles.cancelLink, pressed && { opacity: 0.5 }]}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.underline}>
-              확정 취소
+            <ThemedText type="small" style={styles.white}>
+              ✅ 확정
             </ThemedText>
-          </Pressable>
+            <ThemedText style={styles.white}>{slot.confirmed.name}</ThemedText>
+            <ThemedText type="small" style={styles.whiteSoft}>
+              {slot.confirmed.address}
+            </ThemedText>
+            <View style={styles.titleRow}>
+              <Pressable
+                onPress={() => openMap(slot.confirmed!)}
+                style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
+                <ThemedText type="small" style={styles.blue}>
+                  🗺️ 지도 앱에서 열기
+                </ThemedText>
+              </Pressable>
+              {isHost && !completed && (
+                <Pressable
+                  onPress={() => props.onConfirm(slot, null)}
+                  style={({ pressed }) => pressed && { opacity: 0.5 }}>
+                  <ThemedText type="small" style={[styles.white, styles.underline]}>
+                    확정 취소
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+          </View>
         )}
 
         {/* 각자 고른 곳: 모든 참여자를 보여 주고, 아직 안 고른 사람은 "고르는 중". 확정 후 접힌 칸에선 숨겨요 */}
@@ -366,8 +368,19 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   rail: { width: 24, alignItems: 'center' },
+  // 점선은 "겹쳐 그리기"(absolute)로 줄 높이만큼만 채워요. 점선 때문에 줄이 길어지지 않게요.
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, marginTop: 3 },
-  dashes: { flex: 1, overflow: 'hidden', alignItems: 'center', paddingTop: 4, gap: 4 },
+  dashes: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    overflow: 'hidden',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dashesBelowDot: { top: 21 }, // 점(14) + 위 여백(3) + 간격(4) 아래부터
   dash: { width: 2, height: 4, opacity: 0.5 },
   dashStrong: { opacity: 1 }, // 색이 있는 점선(도보)은 진하게
   body: { flex: 1, paddingLeft: Spacing.two },
@@ -385,22 +398,15 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   add: { color: BLUE, fontWeight: 700 },
-  confirmed: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    backgroundColor: BLUE,
-    borderRadius: 12,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
-  },
-  mapPill: {
+  confirmed: { backgroundColor: BLUE, borderRadius: 14, padding: Spacing.three, gap: Spacing.one },
+  whiteButton: {
+    flex: 1,
+    marginTop: Spacing.one,
+    paddingVertical: Spacing.two,
+    borderRadius: 10,
     backgroundColor: '#ffffff',
-    borderRadius: 999,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
+    alignItems: 'center',
   },
-  cancelLink: { alignSelf: 'flex-end' },
   white: { color: '#ffffff', fontWeight: 700 },
   whiteSoft: { color: '#ffffffcc' },
   blue: { color: BLUE, fontWeight: 700 },
