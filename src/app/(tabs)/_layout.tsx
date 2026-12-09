@@ -3,19 +3,17 @@
 // 그래서 home.tsx의 주소는 "/(tabs)/home"이 아니라 그냥 "/home"이에요.
 // NativeTabs는 아이폰의 진짜 기본 탭 바를 그대로 쓰는 Expo Router 기능이에요.
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
-
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function TabsLayout() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = useTheme(); // 마이 탭에서 고른 테마 색
 
   return (
     <NativeTabs
       backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
+      indicatorColor={colors.accentSoft}
+      tintColor={colors.accent}
+      labelStyle={{ selected: { color: colors.accent } }}>
       {/* name은 같은 폴더의 파일 이름과 같아야 해요 (home.tsx → "home") */}
       <NativeTabs.Trigger name="home">
         <NativeTabs.Trigger.Label>홈</NativeTabs.Trigger.Label>

@@ -24,7 +24,8 @@ export const Colors = {
   },
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+// 화면에서 쓰는 색 이름들 (테마 색 묶음의 칸 이름). 실제 색은 constants/themes.ts 에 있어요
+export type ThemeColor = keyof import('@/constants/themes').Palette;
 
 export const Fonts = Platform.select({
   ios: {

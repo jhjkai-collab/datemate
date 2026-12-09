@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: '#FF5C8D', // 시작 화면 색 (벚꽃 핑크)
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

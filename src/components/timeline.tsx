@@ -30,7 +30,6 @@ import {
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
 import { formatClock, pointCount, pointIndex, pointTime } from '@/utils/timeline';
 
-const BLUE = '#208AEF';
 const GREEN = '#2DB84C'; // 도보 이동 구간 점선 색
 
 // 직접 적기 입력칸 예시 글 (칸 종류별)
@@ -153,8 +152,8 @@ function Rail({ dot, filled, color }: { dot: boolean; filled?: boolean; color?: 
         <View
           style={[
             styles.dot,
-            { borderColor: filled ? BLUE : theme.textSecondary },
-            filled && { backgroundColor: BLUE },
+            { borderColor: filled ? theme.accent : theme.textSecondary },
+            filled && { backgroundColor: theme.accent },
           ]}
         />
       )}
@@ -185,6 +184,7 @@ function EmptyPoint({
   canAdd: boolean;
   onAdd: () => void;
 }) {
+  const theme = useTheme();
   return (
     <View style={styles.row}>
       <Rail dot />
@@ -195,7 +195,7 @@ function EmptyPoint({
         </ThemedText>
         {canAdd && (
           <Pressable onPress={onAdd} style={({ pressed }) => pressed && { opacity: 0.5 }}>
-            <ThemedText type="small" style={styles.add}>
+            <ThemedText type="small" style={[styles.add, { color: theme.accent }]}>
               ＋ 일정 넣기
             </ThemedText>
           </Pressable>
@@ -367,7 +367,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
         {/* 확정된 장소 */}
         {slot.confirmed && (
-          <View style={styles.confirmed}>
+          <View style={[styles.confirmed, { backgroundColor: theme.accent }]}>
             <ThemedText type="small" style={styles.white}>
               ✅ 확정
             </ThemedText>
@@ -383,7 +383,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
                 <Pressable
                   onPress={() => openMap(slot.confirmed!)}
                   style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
-                  <ThemedText type="small" style={styles.blue}>
+                  <ThemedText type="small" style={[styles.blue, { color: theme.accent }]}>
                     🗺️ 지도 앱에서 열기
                   </ThemedText>
                 </Pressable>
@@ -421,7 +421,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
         {slot.confirmed && !showCards ? (
           !completed && (
             <Pressable onPress={() => setExpanded(true)}>
-              <ThemedText type="small" style={styles.add}>
+              <ThemedText type="small" style={[styles.add, { color: theme.accent }]}>
                 다른 곳 보기
               </ThemedText>
             </Pressable>
@@ -466,7 +466,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
               />
               {note.trim().length > 0 && (
                 <Pressable onPress={addNote} hitSlop={8}>
-                  <ThemedText type="small" style={styles.add}>
+                  <ThemedText type="small" style={[styles.add, { color: theme.accent }]}>
                     추가
                   </ThemedText>
                 </Pressable>
@@ -568,8 +568,8 @@ const styles = StyleSheet.create({
   slotCompact: { paddingBottom: 0, gap: Spacing.half },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
-  add: { color: BLUE, fontWeight: 700 },
-  confirmed: { backgroundColor: BLUE, borderRadius: 14, padding: Spacing.three, gap: Spacing.one },
+  add: { fontWeight: 700 }, // 색은 테마 색
+  confirmed: { borderRadius: 18, padding: Spacing.three, gap: Spacing.one },
   whiteButton: {
     flex: 1,
     marginTop: Spacing.one,
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   },
   white: { color: '#ffffff', fontWeight: 700 },
   whiteSoft: { color: '#ffffffcc' },
-  blue: { color: BLUE, fontWeight: 700 },
+  blue: { fontWeight: 700 },
   underline: { textDecorationLine: 'underline' },
   picks: { borderRadius: 12, padding: Spacing.two, gap: Spacing.half },
 });

@@ -15,7 +15,11 @@ export default function TabsLayout() {
       {/* TabSlot: 지금 고른 탭의 화면이 들어가는 자리 */}
       <TabSlot />
       {/* TabList: 아래쪽 탭 버튼 줄 */}
-      <TabList style={[styles.bar, { backgroundColor: theme.backgroundElement }]}>
+      <TabList
+        style={[
+          styles.bar,
+          { backgroundColor: theme.background, borderTopColor: theme.backgroundSelected },
+        ]}>
         {/* asChild: TabTrigger가 안쪽 부품(TabButton)에 "눌렸는지(isFocused)" 정보를 넘겨줘요 */}
         <TabTrigger name="home" href="/home" asChild>
           <TabButton label="🏠 홈" />
@@ -31,11 +35,17 @@ export default function TabsLayout() {
 // 탭 버튼 하나. 지금 보고 있는 탭이면 진하게 보여요.
 // onPress: 탭을 눌렀을 때 화면을 바꾸는 함수 (TabTrigger가 넘겨줘요)
 function TabButton({ label, isFocused, onPress }: TabTriggerSlotProps & { label: string }) {
+  const theme = useTheme();
   return (
     <Pressable onPress={onPress} style={styles.button}>
+      {/* 선택된 탭은 테마 색 알약 배경 */}
       <ThemedText
         type={isFocused ? 'smallBold' : 'small'}
-        themeColor={isFocused ? 'text' : 'textSecondary'}>
+        style={[
+          styles.label,
+          isFocused && { color: theme.accent, backgroundColor: theme.accentSoft },
+          !isFocused && { color: theme.textSecondary },
+        ]}>
         {label}
       </ThemedText>
     </Pressable>
@@ -43,6 +53,7 @@ function TabButton({ label, isFocused, onPress }: TabTriggerSlotProps & { label:
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', paddingBottom: Spacing.two },
-  button: { flex: 1, alignItems: 'center', paddingVertical: Spacing.three },
+  bar: { flexDirection: 'row', paddingBottom: Spacing.two, borderTopWidth: 1 },
+  button: { flex: 1, alignItems: 'center', paddingVertical: Spacing.two },
+  label: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.three, borderRadius: 999 },
 });

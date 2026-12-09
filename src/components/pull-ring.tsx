@@ -7,7 +7,6 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-const BLUE = '#208AEF';
 const DOTS = 12; // 동그라미를 이루는 점 개수
 const RADIUS = 14; // 동그라미 반지름
 
@@ -26,7 +25,7 @@ export function PullRing({ progress, loading, hours, onPress }: Props) {
     <Pressable onPress={onPress} disabled={loading} style={styles.wrap}>
       <View style={styles.ring}>
         {loading ? (
-          <ActivityIndicator color={BLUE} />
+          <ActivityIndicator color={theme.accent} />
         ) : (
           Array.from({ length: DOTS }, (_, k) => {
             // 점 k의 각도. 12시 방향(-90도)부터 시계 방향으로 돌아요.
@@ -40,7 +39,7 @@ export function PullRing({ progress, loading, hours, onPress }: Props) {
                     // 동그라미 중심(RADIUS, RADIUS)에서 각도만큼 떨어진 위치 (삼각함수 cos, sin)
                     left: RADIUS + RADIUS * Math.cos(angle) - 3,
                     top: RADIUS + RADIUS * Math.sin(angle) - 3,
-                    backgroundColor: k < lit ? BLUE : theme.backgroundSelected,
+                    backgroundColor: k < lit ? theme.accent : theme.backgroundSelected,
                   },
                 ]}
               />

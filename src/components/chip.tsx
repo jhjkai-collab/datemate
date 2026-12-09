@@ -25,8 +25,8 @@ export function Chip({ label, selected, onPress }: ChipProps) {
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         styles.chip,
-        // 선택되면 파란 배경, 아니면 회색 배경
-        { backgroundColor: selected ? '#208AEF' : theme.backgroundElement },
+        // 선택되면 테마 색 배경, 아니면 연한 배경
+        { backgroundColor: selected ? theme.accent : theme.backgroundElement },
         pressed && { opacity: 0.7 },
       ]}>
       <ThemedText type="small" style={selected ? styles.selectedText : undefined}>

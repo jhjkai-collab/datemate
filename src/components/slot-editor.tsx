@@ -7,6 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { SLOT_HOURS, SLOT_KIND_ORDER, SLOT_KINDS } from '@/constants/slot-kinds';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import type { SlotKind } from '@/types/plan';
 import { formatClock, HOUR_MS } from '@/utils/timeline';
 
@@ -18,6 +19,7 @@ type Props = {
 };
 
 export function SlotEditor({ startAt, maxHours, onSubmit, onClose }: Props) {
+  const theme = useTheme();
   const [kind, setKind] = useState<SlotKind | null>(null);
   const [hours, setHours] = useState(1);
 
@@ -78,6 +80,7 @@ export function SlotEditor({ startAt, maxHours, onSubmit, onClose }: Props) {
               disabled={!kind}
               style={({ pressed }) => [
                 styles.button,
+                { backgroundColor: theme.accent },
                 !kind && { opacity: 0.4 },
                 pressed && { opacity: 0.7 },
               ]}>
@@ -107,7 +110,6 @@ const styles = StyleSheet.create({
   button: {
     height: 52,
     borderRadius: 12,
-    backgroundColor: '#208AEF',
     alignItems: 'center',
     justifyContent: 'center',
   },

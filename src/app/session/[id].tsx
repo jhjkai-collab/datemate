@@ -60,7 +60,6 @@ import {
 } from '@/utils/timeline';
 import { supabase } from '@/lib/supabase';
 
-const BLUE = '#208AEF';
 const PULL_DISTANCE = 90; // 이만큼(픽셀) 더 당겨야 동그라미가 다 차요
 
 // 개발 중에만 진짜 오류 내용을 붙여서 보여 줘요. (원인 찾기용)
@@ -440,7 +439,11 @@ export default function SessionScreen() {
           {!completed && (
             <Pressable
               onPress={() => handleInvite(session)}
-              style={({ pressed }) => [styles.blueButton, pressed && { opacity: 0.7 }]}>
+              style={({ pressed }) => [
+                styles.blueButton,
+                { backgroundColor: theme.accent },
+                pressed && { opacity: 0.7 },
+              ]}>
               <ThemedText style={styles.whiteText}>💌 친구 초대하기</ThemedText>
             </Pressable>
           )}
@@ -486,8 +489,14 @@ export default function SessionScreen() {
         {routePoints.length >= 2 && (
           <Pressable
             onPress={() => handleOpenRoute(routePoints)}
-            style={({ pressed }) => [styles.outlineButton, pressed && { opacity: 0.7 }]}>
-            <ThemedText style={styles.blueText}>🗺️ 카카오맵으로 전체 루트 보기</ThemedText>
+            style={({ pressed }) => [
+              styles.outlineButton,
+              { borderColor: theme.accent },
+              pressed && { opacity: 0.7 },
+            ]}>
+            <ThemedText style={[styles.blueText, { color: theme.accent }]}>
+              🗺️ 카카오맵으로 전체 루트 보기
+            </ThemedText>
           </Pressable>
         )}
 
@@ -495,8 +504,14 @@ export default function SessionScreen() {
         {slots.some((slot) => slot.confirmed) && (
           <Pressable
             onPress={() => handleShareSummary(session)}
-            style={({ pressed }) => [styles.outlineButton, pressed && { opacity: 0.7 }]}>
-            <ThemedText style={styles.blueText}>📋 확정 일정 공유하기</ThemedText>
+            style={({ pressed }) => [
+              styles.outlineButton,
+              { borderColor: theme.accent },
+              pressed && { opacity: 0.7 },
+            ]}>
+            <ThemedText style={[styles.blueText, { color: theme.accent }]}>
+              📋 확정 일정 공유하기
+            </ThemedText>
           </Pressable>
         )}
 
@@ -506,9 +521,11 @@ export default function SessionScreen() {
             onPress={() => handleComplete(!completed)}
             style={({ pressed }) => [
               completed ? styles.outlineButton : styles.blueButton,
+              completed ? { borderColor: theme.accent } : { backgroundColor: theme.accent },
               pressed && { opacity: 0.7 },
             ]}>
-            <ThemedText style={completed ? styles.blueText : styles.whiteText}>
+            <ThemedText
+              style={completed ? [styles.blueText, { color: theme.accent }] : styles.whiteText}>
               {completed ? '✏️ 다시 편집하기' : '✅ 일정 완료하기'}
             </ThemedText>
           </Pressable>
@@ -542,7 +559,6 @@ const styles = StyleSheet.create({
   blueButton: {
     height: 48,
     borderRadius: 12,
-    backgroundColor: BLUE,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -550,10 +566,9 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: BLUE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   whiteText: { color: '#ffffff', fontWeight: 700 },
-  blueText: { color: BLUE, fontWeight: 700 },
+  blueText: { fontWeight: 700 }, // 색은 테마 색 (화면 쪽에서)
 });

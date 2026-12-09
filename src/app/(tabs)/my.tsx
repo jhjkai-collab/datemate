@@ -1,5 +1,5 @@
 // ⭐ 마이 화면 (예전 "기록" 탭)
-// 위에서부터: 내 정보(닉네임·카카오) → 한 줄 통계 → ❤️ 저장한 장소 → 지난 만남
+// 위에서부터: 내 정보(닉네임·카카오) → 한 줄 통계 → 🎨 테마 → ❤️ 저장한 장소 → 지난 만남
 // 지난 만남은 최근 날짜부터 보여 줘요. 누르면 그 만남 화면으로 가요.
 // 지난 만남을 다시 열어 본 적이 있는 사람에게만 "가입하면 기록이 남아요" 배너를 보여 줘요.
 // 가입은 강요하지 않아요. "나중에"를 누르면 다시 안 보여요.
@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FavoriteList } from '@/components/favorite-list';
 import { SwipeRow } from '@/components/swipe-row';
+import { ThemePicker } from '@/components/theme-picker';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -218,6 +219,12 @@ export default function MyScreen() {
               </View>
             </View>
           )}
+
+          {/* 🎨 테마 고르기 */}
+          <ThemedText type="smallBold" style={styles.sectionTitle}>
+            🎨 테마
+          </ThemedText>
+          <ThemePicker />
 
           {/* 3) 저장한 장소 */}
           <ThemedText type="smallBold" style={styles.sectionTitle}>

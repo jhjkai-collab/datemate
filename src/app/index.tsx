@@ -139,6 +139,7 @@ export default function NicknameScreen() {
             // pressed: 손가락으로 누르고 있는 동안 true → 살짝 흐리게 해서 눌린 느낌을 줘요
             style={({ pressed }) => [
               styles.button,
+              { backgroundColor: theme.accent },
               (!check.ok || isSaving) && styles.buttonDisabled,
               pressed && styles.buttonPressed,
             ]}>
@@ -177,7 +178,6 @@ const styles = StyleSheet.create({
   button: {
     height: 52,
     borderRadius: 12,
-    backgroundColor: '#208AEF',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: Spacing.two,

@@ -158,6 +158,7 @@ export default function JoinScreen() {
             disabled={!check.ok || isSaving}
             style={({ pressed }) => [
               styles.button,
+              { backgroundColor: theme.accent },
               (!check.ok || isSaving) && styles.buttonDisabled,
               pressed && styles.buttonPressed,
             ]}>
@@ -193,7 +194,6 @@ const styles = StyleSheet.create({
   button: {
     height: 52,
     borderRadius: 12,
-    backgroundColor: '#208AEF',
     alignItems: 'center',
     justifyContent: 'center',
   },
