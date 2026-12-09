@@ -46,6 +46,7 @@ export type TimelineProps = {
   myId: string | null;
   isHost: boolean;
   completed: boolean; // 일정 완료면 더 늘어나지 않고 편집 버튼이 숨어요
+  extraHours: number; // 마지막 일정 뒤로 보여 줄 빈 시간 수 (아래로 내리면 늘어나요)
   onAddAt: (index: number) => void; // 빈 점의 "＋ 일정 넣기"
   onPick: (slot: Slot, place: Place) => void;
   onConfirm: (slot: Slot, place: PlaceSummary | null) => void; // null = 확정 취소
@@ -53,8 +54,8 @@ export type TimelineProps = {
 };
 
 export function Timeline(props: TimelineProps) {
-  const { meetAt, slots, picks, myId, completed } = props;
-  const count = pointCount(meetAt, slots, completed);
+  const { meetAt, slots, picks, myId, completed, extraHours } = props;
+  const count = pointCount(meetAt, slots, completed, extraHours);
 
   // 이 칸의 위치: 확정된 장소 → 없으면 내가 고른 장소 → 없으면 모름(null)
   function locationOf(slot: Slot): Coords | null {
@@ -342,7 +343,7 @@ const styles = StyleSheet.create({
   emptyBody: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: 24, // 빈 시간 점 사이 간격 (일정을 넣기 전엔 촘촘하게)
     paddingTop: 1,
   },
   travelBody: { paddingVertical: Spacing.two },

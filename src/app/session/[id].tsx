@@ -44,7 +44,7 @@ import {
 } from '@/utils/plan';
 import { getSession, type Session } from '@/utils/sessions';
 import { loadParticipantId } from '@/utils/storage';
-import { HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
+import { EXTRA_HOURS, HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
 
 const BLUE = '#208AEF';
 
@@ -70,6 +70,8 @@ export default function SessionScreen() {
   const [planError, setPlanError] = useState(false); // 일정 표를 못 불러왔는지 (004 명령문 실행 전 등)
   const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 점 번호
   const [refreshing, setRefreshing] = useState(false);
+  // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
+  const [extraHours, setExtraHours] = useState(EXTRA_HOURS);
   // useRef: 화면을 다시 그리지 않고 값만 기억하는 상자. "지금 저장 중인지" 표시에 써요.
   const busy = useRef(false);
 
@@ -263,7 +265,17 @@ export default function SessionScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+        // 스크롤할 때마다 "바닥 근처까지 왔는지" 확인해서, 왔으면 시간을 4시간 더 늘려요. (완료 전에만)
+        onScroll={(event) => {
+          if (completed) return;
+          const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+          // 보이는 화면 아래 끝 + 40 이 전체 길이보다 크면 = 바닥에 거의 닿음
+          const nearBottom = layoutMeasurement.height + contentOffset.y + 40 >= contentSize.height;
+          if (nearBottom) setExtraHours((h) => Math.min(h + EXTRA_HOURS, 24 * 3)); // 최대 3일치까지
+        }}
+        scrollEventThrottle={250} // 0.25초에 한 번만 확인 (너무 자주 하면 느려져요)
+      >
         <ThemedText type="subtitle">{session.area}에서 만나요 🎉</ThemedText>
 
         {/* 만남 정보 카드 */}
@@ -320,6 +332,7 @@ export default function SessionScreen() {
             myId={myId}
             isHost={isHost}
             completed={completed}
+            extraHours={extraHours}
             onAddAt={setEditingIndex}
             onPick={handlePick}
             onConfirm={handleConfirm}

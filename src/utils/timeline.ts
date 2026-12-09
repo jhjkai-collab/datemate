@@ -3,7 +3,7 @@
 import type { Slot } from '@/types/plan';
 
 export const HOUR_MS = 60 * 60 * 1000; // 1시간을 밀리초(1/1000초)로
-const EXTRA_HOURS = 3; // 마지막 일정 뒤로 빈 점을 몇 개 더 보여 줄지
+export const EXTRA_HOURS = 4; // 마지막 일정 뒤로 빈 점을 몇 개 더 보여 줄지 (아래로 내리면 이만큼씩 더 늘어나요)
 
 // 시간 점 몇 번째인지 → 그 시각. (0번 = 만나는 시간)
 export function pointTime(meetAt: Date, index: number): Date {
@@ -15,10 +15,15 @@ export function pointIndex(meetAt: Date, time: Date): number {
   return Math.round((time.getTime() - meetAt.getTime()) / HOUR_MS);
 }
 
-// 보여 줄 점의 개수. 완료 전: 마지막 일정 끝 + 3시간까지 / 완료 후: 마지막 일정 끝까지
-export function pointCount(meetAt: Date, slots: Slot[], completed: boolean): number {
+// 보여 줄 점의 개수. 완료 전: 마지막 일정 끝 + 여유 시간(extraHours)까지 / 완료 후: 마지막 일정 끝까지
+export function pointCount(
+  meetAt: Date,
+  slots: Slot[],
+  completed: boolean,
+  extraHours = EXTRA_HOURS,
+): number {
   const lastEnd = Math.max(0, ...slots.map((s) => pointIndex(meetAt, s.endAt)));
-  return completed ? lastEnd + 1 : lastEnd + EXTRA_HOURS + 1;
+  return completed ? lastEnd + 1 : lastEnd + extraHours + 1;
 }
 
 // 새 칸(start~start+hours)이 이미 있는 칸과 겹치는지 확인해요.
