@@ -17,7 +17,8 @@ import { Platform } from 'react-native';
 
 import { ensureSignedIn, resetSignIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { forgetAllParticipantIds } from '@/utils/storage';
+import { validateNickname } from '@/utils/nickname';
+import { forgetAllParticipantIds, loadNickname, saveNickname } from '@/utils/storage';
 
 // 지금 로그인한 사람의 정보
 export type Account = {
@@ -130,6 +131,7 @@ export async function finishPendingLogin(): Promise<
 
   const account = await getAccount();
   if (!account.kakao) return 'failed';
+  await ensureNickname(account.name);
   if (pending === 'switch') {
     // 다른 계정으로 갈아탔으니, 이 폰에 적어 둔 "예전 이름표의 참여 기록"은 지워요.
     // 진짜 기록은 데이터베이스에 있고, 곧 새 계정 것으로 다시 찾아와요.
@@ -137,6 +139,14 @@ export async function finishPendingLogin(): Promise<
     return 'switched';
   }
   return 'linked';
+}
+
+// 첫 화면에서 바로 카카오로 로그인하면 아직 닉네임이 없어요.
+// 그럴 땐 카카오 닉네임을 규칙(2~10자, 한글·영문·숫자)에 맞게 다듬어서 써요.
+async function ensureNickname(kakaoName: string | null): Promise<void> {
+  if (await loadNickname()) return; // 이미 있으면 그대로
+  const cleaned = (kakaoName ?? '').replace(/[^가-힣a-zA-Z0-9]/g, '').slice(0, 10); // 허용 안 되는 글자 빼기
+  await saveNickname(validateNickname(cleaned).ok ? cleaned : '카카오친구');
 }
 
 // 로그아웃: 카카오 계정에서 나가고, 새 "보이지 않는 이름표"로 다시 시작해요.

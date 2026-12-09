@@ -18,6 +18,8 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { finishPendingLogin, loginWithKakao } from '@/lib/kakao-login';
+import { showAlert } from '@/utils/dialog';
 import { NICKNAME_MAX_LENGTH, validateNickname } from '@/utils/nickname';
 import { loadNickname, saveNickname } from '@/utils/storage';
 
@@ -55,6 +57,21 @@ export default function NicknameScreen() {
     } catch (error) {
       console.warn('닉네임 저장 실패:', error);
       setIsSaving(false);
+    }
+  }
+
+  // "카카오로 로그인": 다른 폰에서 가입했던 사람이 기록을 되찾거나, 처음부터 카카오로 시작해요.
+  // 웹은 카카오에 다녀온 뒤 기록 탭에서 결과를 보여 줘요. 아이폰은 여기서 바로 처리해요.
+  async function handleKakao() {
+    try {
+      const ok = await loginWithKakao();
+      if (!ok || Platform.OS === 'web') return;
+      const result = await finishPendingLogin(); // 닉네임도 카카오 닉네임으로 정해 줘요
+      if (result === 'switched') router.replace('/history');
+      else showAlert('카카오 로그인에 실패했어요', '잠시 후 다시 해 주세요.');
+    } catch (error) {
+      console.warn('카카오 로그인 실패:', error);
+      showAlert('카카오 로그인에 실패했어요', '잠시 후 다시 해 주세요.');
     }
   }
 
@@ -127,6 +144,16 @@ export default function NicknameScreen() {
             ]}>
             <ThemedText style={styles.buttonText}>{isSaving ? '저장 중…' : '시작하기'}</ThemedText>
           </Pressable>
+
+          {/* 카카오 로그인: 이미 가입했거나, 카카오로 시작하고 싶은 사람 (선택) */}
+          <Pressable
+            onPress={handleKakao}
+            style={({ pressed }) => [styles.kakaoButton, pressed && styles.buttonPressed]}>
+            <ThemedText style={styles.kakaoText}>카카오로 로그인</ThemedText>
+          </Pressable>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
+            가입했다면 카카오로 로그인해서 기록을 이어 볼 수 있어요
+          </ThemedText>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>
@@ -158,4 +185,14 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.4 },
   buttonPressed: { opacity: 0.7 },
   buttonText: { color: '#ffffff', fontWeight: 700 },
+  // 카카오 공식 색: 노란 배경 + 검은 글자
+  kakaoButton: {
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: '#FEE500',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kakaoText: { color: '#191919', fontWeight: 600 },
+  centerText: { textAlign: 'center' },
 });
