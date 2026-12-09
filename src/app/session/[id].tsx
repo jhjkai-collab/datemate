@@ -453,8 +453,8 @@ export default function SessionScreen() {
           </ThemedText>
           {!completed && (
             <ThemedText type="small" themeColor="textSecondary">
-              시간 점의 ＋를 눌러 일정을 넣고, 카드를 넘기며 각자 골라 주세요. 5초마다 친구가 고른
-              것이 반영돼요.{isHost ? '\n정해지면 카드의 "확정"을 눌러 주세요.' : ''}
+              시간 점의 ＋를 눌러 일정을 넣고, 카드를 넘기며 각자 골라 주세요. 친구가 고르면 바로
+              반영돼요.{isHost ? '\n정해지면 카드의 "확정"을 눌러 주세요.' : ''}
             </ThemedText>
           )}
         </View>
