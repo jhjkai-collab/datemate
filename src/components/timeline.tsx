@@ -534,7 +534,11 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
                 confirmedId={slot.confirmed?.id ?? null}
                 canConfirm={isHost}
                 onPick={(place) => props.onPick(slot, place)}
-                onConfirm={(place) => props.onConfirm(slot, summarize(place))}
+                onConfirm={(place) => {
+                  // 다른 곳으로 바꿔서 확정하면, 펼쳐 둔 카드 줄을 다시 접어요
+                  setExpanded(false);
+                  props.onConfirm(slot, summarize(place));
+                }}
               />
             </CardList>
           </View>
