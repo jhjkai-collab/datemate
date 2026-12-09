@@ -6,6 +6,11 @@ import { supabase } from '@/lib/supabase';
 // 같은 순간에 여러 곳에서 불러도 로그인은 한 번만 하도록, 진행 중인 약속(Promise)을 기억해 둬요.
 let pending: Promise<void> | null = null;
 
+// 로그아웃한 뒤에 다시 익명 로그인을 할 수 있게, 기억해 둔 약속을 비워요. (lib/kakao-login.ts)
+export function resetSignIn(): void {
+  pending = null;
+}
+
 export function ensureSignedIn(): Promise<void> {
   pending ??= (async () => {
     const { data } = await supabase.auth.getSession(); // 기기에 저장된 로그인 표가 있는지

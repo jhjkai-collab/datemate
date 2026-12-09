@@ -24,7 +24,11 @@ export const supabase = createClient(
       storage: AsyncStorage, // 아이폰은 기기 저장소, 웹은 브라우저 저장소(localStorage)
       persistSession: true,
       autoRefreshToken: true, // 로그인 표가 만료되기 전에 자동으로 새로 받아요
-      detectSessionInUrl: false,
+      // 카카오 로그인(lib/kakao-login.ts)용 설정:
+      // pkce: 돌아올 때 주소에 로그인 표 대신 "일회용 code"만 실어 오는 안전한 방식
+      // detectSessionInUrl: 웹은 카카오에서 돌아온 주소의 code를 자동으로 로그인 표로 바꿔요
+      flowType: 'pkce',
+      detectSessionInUrl: Platform.OS === 'web',
     },
   },
 );

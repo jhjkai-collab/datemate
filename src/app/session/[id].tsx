@@ -32,7 +32,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
 import { formatMeetAt, formatTasteLines, TITLE_MAX } from '@/utils/format';
-import { listParticipants, type Participant } from '@/utils/participants';
+import { findMyParticipantId, listParticipants, type Participant } from '@/utils/participants';
 import {
   addSlot,
   confirmSlot,
@@ -48,7 +48,7 @@ import type { RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
 import { askConfirm, askText, showAlert } from '@/utils/dialog';
 import { shareText } from '@/utils/share-link';
-import { loadParticipantId } from '@/utils/storage';
+
 import { estimateTravel } from '@/utils/travel';
 import {
   EXTRA_HOURS,
@@ -115,7 +115,7 @@ export default function SessionScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const me = await loadParticipantId(id);
+        const me = await findMyParticipantId(id); // 폰에 없으면 데이터베이스에서도 찾아봐요
         if (!me) {
           setState('notJoined');
           return;

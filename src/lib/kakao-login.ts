@@ -1,0 +1,149 @@
+// 카카오 로그인 (가입) 기능이에요. 가입은 선택이에요!
+//
+// 어떻게 동작하냐면:
+// - 처음엔 누구나 "보이지 않는 이름표(익명 로그인)"로 앱을 써요. (lib/auth.ts)
+// - "카카오로 기록 지키기" = 지금 이름표에 카카오 계정을 "붙이는" 것 (connectKakao)
+//   → 이름표가 그대로라서 지금까지의 기록이 그대로 이어져요.
+// - 폰을 바꿨을 때 "카카오로 로그인" = 카카오가 붙은 예전 이름표로 "갈아타는" 것 (loginWithKakao)
+//   → 데이터베이스에서 내 만남을 다시 찾아와요. (utils/participants.ts 의 syncMyParticipations)
+//
+// 로그인 순서 (OAuth라고 불러요):
+// 앱 → 카카오 로그인 화면 → Supabase → 다시 앱으로 돌아오며 "code(일회용 확인 번호)"를 받아요
+// → 그 code를 Supabase에 주면 로그인 표(세션)로 바꿔 줘요.
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+
+import { ensureSignedIn, resetSignIn } from '@/lib/auth';
+import { supabase } from '@/lib/supabase';
+import { forgetAllParticipantIds } from '@/utils/storage';
+
+// 지금 로그인한 사람의 정보
+export type Account = {
+  kakao: boolean; // 카카오가 붙어 있으면 true (= 가입한 사람)
+  name: string | null; // 카카오 닉네임
+};
+
+// 이미 다른 이름표에 붙어 있는 카카오 계정일 때 던지는 오류
+// (예: 예전 폰에서 가입했는데, 새 폰에서 "가입"을 누른 경우 → "로그인"을 하면 돼요)
+export class AlreadyLinkedError extends Error {}
+
+// 카카오에 다녀오는 동안 "무엇을 하던 중이었는지" 기억하는 이름표.
+// 웹은 카카오에 갔다 오면서 페이지가 새로 열리기 때문에, 폰 저장소에 적어 둬야 해요.
+const PENDING_KEY = 'datemate:pendingLogin';
+type Pending = 'link' | 'switch';
+
+// 로그인을 마치고 돌아올 주소: 기록 탭
+function redirectUrl(): string {
+  if (Platform.OS === 'web') return `${window.location.origin}/history`;
+  return Linking.createURL('/history'); // Expo Go: exp://..., 앱: datemate://...
+}
+
+// 주소 뒤에 붙은 값(?a=1&b=2 또는 #a=1)을 꺼내서 { a: '1', b: '2' } 로 만들어요.
+function readUrlParams(url: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const parts = url.split(/[?#]/).slice(1); // ? 와 # 뒤쪽들
+  for (const part of parts) {
+    for (const pair of part.split('&')) {
+      const [key, value = ''] = pair.split('=');
+      if (key) result[decodeURIComponent(key)] = decodeURIComponent(value.replace(/\+/g, ' '));
+    }
+  }
+  return result;
+}
+
+// 지금 로그인한 사람이 카카오를 붙였는지, 닉네임이 뭔지 알려 줘요.
+export async function getAccount(): Promise<Account> {
+  const { data } = await supabase.auth.getSession();
+  const kakao = data.session?.user.identities?.find((identity) => identity.provider === 'kakao');
+  const info = kakao?.identity_data ?? {};
+  const name = info.name ?? info.nickname ?? info.full_name ?? null;
+  return { kakao: Boolean(kakao), name: typeof name === 'string' ? name : null };
+}
+
+// 아이폰: 앱 안에서 카카오 로그인 창을 열고, 돌아오면 code를 로그인 표로 바꿔요.
+// 웹은 이 함수를 안 써요 (페이지 전체가 카카오로 갔다 오고, supabase.ts의 설정이 알아서 처리해요).
+async function finishInBrowser(url: string, redirectTo: string): Promise<boolean> {
+  const result = await WebBrowser.openAuthSessionAsync(url, redirectTo);
+  if (result.type !== 'success') return false; // 사용자가 창을 닫음
+  const params = readUrlParams(result.url);
+  if (params.error_code === 'identity_already_exists') throw new AlreadyLinkedError();
+  if (params.error) throw new Error(params.error_description ?? params.error);
+  if (!params.code) throw new Error('로그인 결과를 받지 못했어요');
+  const { error } = await supabase.auth.exchangeCodeForSession(params.code);
+  if (error) throw error;
+  return true;
+}
+
+// 공통: 카카오에 다녀오기. kind = 'link'(가입) 또는 'switch'(로그인)
+// 웹은 이 함수가 끝나기 전에 페이지가 카카오로 넘어가요. 결과는 돌아와서 finishPendingLogin이 처리해요.
+async function goToKakao(kind: Pending): Promise<boolean> {
+  const redirectTo = redirectUrl();
+  const options = { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' };
+  await AsyncStorage.setItem(PENDING_KEY, kind);
+  try {
+    const { data, error } =
+      kind === 'link'
+        ? await supabase.auth.linkIdentity({ provider: 'kakao', options })
+        : await supabase.auth.signInWithOAuth({ provider: 'kakao', options });
+    if (error) throw error;
+    if (Platform.OS === 'web') return true;
+    const ok = await finishInBrowser(data.url, redirectTo);
+    if (!ok) await AsyncStorage.removeItem(PENDING_KEY); // 취소했으면 기억도 지워요
+    return ok;
+  } catch (error) {
+    await AsyncStorage.removeItem(PENDING_KEY);
+    throw error;
+  }
+}
+
+// 가입: 지금 이름표에 카카오를 붙여요. 지금까지의 기록이 그대로 이어져요.
+export async function connectKakao(): Promise<boolean> {
+  await ensureSignedIn(); // 붙일 이름표가 먼저 있어야 해요
+  return goToKakao('link');
+}
+
+// 로그인: 예전에 카카오를 붙인 계정으로 갈아타요. (폰을 바꿨을 때)
+export async function loginWithKakao(): Promise<boolean> {
+  return goToKakao('switch');
+}
+
+// 카카오에 다녀온 뒤, 기록 탭이 열릴 때 불러요. 무슨 일이 있었는지 알려 줘요.
+// - 'linked': 가입 완료  - 'switched': 로그인 완료  - 'alreadyLinked': 이미 가입된 카카오 계정
+// - 'failed': 실패  - null: 카카오에 다녀온 게 아님
+export async function finishPendingLogin(): Promise<
+  'linked' | 'switched' | 'alreadyLinked' | 'failed' | null
+> {
+  const pending = (await AsyncStorage.getItem(PENDING_KEY)) as Pending | null;
+  if (!pending) return null;
+  await AsyncStorage.removeItem(PENDING_KEY);
+
+  // 웹: 돌아온 주소에 오류가 적혀 있는지 보고, 주소창은 깨끗하게 정리해요.
+  let errorCode: string | undefined;
+  if (Platform.OS === 'web') {
+    const params = readUrlParams(window.location.href);
+    errorCode = params.error_code ?? params.error;
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+  if (errorCode === 'identity_already_exists') return 'alreadyLinked';
+
+  const account = await getAccount();
+  if (!account.kakao) return 'failed';
+  if (pending === 'switch') {
+    // 다른 계정으로 갈아탔으니, 이 폰에 적어 둔 "예전 이름표의 참여 기록"은 지워요.
+    // 진짜 기록은 데이터베이스에 있고, 곧 새 계정 것으로 다시 찾아와요.
+    await forgetAllParticipantIds();
+    return 'switched';
+  }
+  return 'linked';
+}
+
+// 로그아웃: 카카오 계정에서 나가고, 새 "보이지 않는 이름표"로 다시 시작해요.
+// 기록은 카카오 계정에 남아 있어서, 다시 로그인하면 돌아와요.
+export async function logoutKakao(): Promise<void> {
+  await supabase.auth.signOut({ scope: 'local' }); // 이 기기에서만 로그아웃
+  await forgetAllParticipantIds();
+  resetSignIn();
+  await ensureSignedIn();
+}

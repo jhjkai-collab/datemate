@@ -67,6 +67,13 @@ export async function listJoinedSessionIds(): Promise<string[]> {
   }
 }
 
+// 이 폰에 적어 둔 참여 기록을 모두 지워요. (다른 계정으로 로그인하거나 로그아웃할 때)
+// 데이터베이스의 진짜 기록은 그대로예요.
+export async function forgetAllParticipantIds(): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(keys.filter((key) => key.startsWith(PARTICIPANT_PREFIX)));
+}
+
 // ── 기록에서 지우기 ──
 // 만남 자체(친구 화면)는 그대로 두고, "내 기록 목록에서만" 안 보이게 해요.
 // 참여 정보는 남겨 두니까, 링크로 다시 들어가면 바로 열려요.

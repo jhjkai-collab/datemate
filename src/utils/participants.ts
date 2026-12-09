@@ -59,6 +59,40 @@ export async function listParticipants(sessionId: string): Promise<Participant[]
   return data;
 }
 
+// 데이터베이스에서 "내가 참여한 만남"을 모두 찾아서 이 폰에 적어 둬요.
+// 폰을 바꾸고 카카오로 로그인했을 때 기록이 돌아오는 게 이 함수 덕분이에요.
+export async function syncMyParticipations(): Promise<void> {
+  await ensureSignedIn();
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) return;
+  const { data, error } = await supabase
+    .from('participants')
+    .select('id, session_id')
+    .eq('user_id', userId);
+  if (error) throw error;
+  await Promise.all(data.map((row) => saveParticipantId(row.session_id, row.id)));
+}
+
+// 이 만남에서 내 참여자 id를 찾아요. 폰에 없으면 데이터베이스에서 찾아보고, 찾으면 폰에 적어 둬요.
+export async function findMyParticipantId(sessionId: string): Promise<string | null> {
+  const saved = await loadParticipantId(sessionId);
+  if (saved) return saved;
+  await ensureSignedIn();
+  const { data: auth } = await supabase.auth.getSession();
+  const userId = auth.session?.user.id;
+  if (!userId) return null;
+  const { data } = await supabase
+    .from('participants')
+    .select('id')
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)
+    .maybeSingle(); // 없으면 오류 대신 null
+  if (!data) return null;
+  await saveParticipantId(sessionId, data.id);
+  return data.id;
+}
+
 // 내가 이 만남의 참여자인지 확인해요. 폰에 기억된 참여자 id가 있으면 참여한 거예요.
 export async function isJoined(sessionId: string): Promise<boolean> {
   return (await loadParticipantId(sessionId)) !== null;
