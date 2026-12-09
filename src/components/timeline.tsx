@@ -66,7 +66,7 @@ export function Timeline(props: TimelineProps) {
   }
 
   // 일정 사이 이동 시간을 먼저 계산해 둬요. (두 곳 위치를 다 알 때만) 이름표 = 도착하는 칸 id
-  const items = layoutRows(meetAt, slots, count);
+  const items = layoutRows(meetAt, slots, count, completed);
   const travels: Record<string, TravelEstimate> = {};
   for (const item of items) {
     if (item.type !== 'travel') continue;
@@ -74,11 +74,6 @@ export function Timeline(props: TimelineProps) {
     const to = locationOf(item.to);
     if (from && to) travels[item.to.id] = estimateTravel(from, to);
   }
-  // 이 칸 다음 이동이 도보인지 (그럼 칸 아래 점선도 초록색)
-  const walkAfter = (slot: Slot) => {
-    const next = items.find((it) => it.type === 'travel' && it.from.id === slot.id);
-    return next?.type === 'travel' && travels[next.to.id]?.mode === 'walk';
-  };
 
   // 위에서 아래로 줄(row)을 하나씩 그려요. 순서 계산은 아래 layoutRows 함수가 해요.
   return (
@@ -100,14 +95,7 @@ export function Timeline(props: TimelineProps) {
           if (!travel) return null;
           return <TravelRow key={`t${item.to.id}`} travel={travel} />;
         }
-        return (
-          <SlotBlock
-            key={item.slot.id}
-            slot={item.slot}
-            walkAfter={walkAfter(item.slot)}
-            {...props}
-          />
-        );
+        return <SlotBlock key={item.slot.id} slot={item.slot} {...props} />;
       })}
     </View>
   );
@@ -119,14 +107,15 @@ type RowItem =
   | { type: 'travel'; from: Slot; to: Slot }
   | { type: 'slot'; slot: Slot };
 
-function layoutRows(meetAt: Date, slots: Slot[], count: number): RowItem[] {
+// completed(일정 완료)면 일정 사이의 빈 시간 점은 빼고, 일정끼리 바로 붙여서 보여 줘요.
+function layoutRows(meetAt: Date, slots: Slot[], count: number, completed: boolean): RowItem[] {
   const items: RowItem[] = [];
   let previous: Slot | null = null; // 바로 앞 일정 칸
   let i = 0;
   while (i < count) {
     const slot = slots.find((s) => pointIndex(meetAt, s.startAt) === i);
     if (!slot) {
-      items.push({ type: 'empty', index: i });
+      if (!completed || i === 0) items.push({ type: 'empty', index: i });
       i++;
       continue;
     }
@@ -221,11 +210,7 @@ function TravelRow({ travel }: { travel: TravelEstimate }) {
 }
 
 // ── 일정 칸 하나 ──
-function SlotBlock({
-  slot,
-  walkAfter,
-  ...props
-}: TimelineProps & { slot: Slot; walkAfter: boolean }) {
+function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   const theme = useTheme();
   const { area, tastes, picks, participants, myId, isHost, completed } = props;
   const [places, setPlaces] = useState<'loading' | string | Place[]>('loading');
@@ -277,7 +262,7 @@ function SlotBlock({
 
   return (
     <View style={styles.row}>
-      <Rail dot filled color={walkAfter ? GREEN : undefined} />
+      <Rail dot filled />
       {/* 확정되고 카드를 접어 둔 칸은 아래 여백을 더 줄여서 촘촘하게 보여요 */}
       <View style={[styles.body, styles.slotBody, compact && styles.slotCompact]}>
         {/* 제목 줄: 13:00 ~ 15:00 · 🎉 놀거리 [삭제] */}
@@ -296,35 +281,34 @@ function SlotBlock({
           )}
         </View>
 
-        {/* 확정된 장소 */}
+        {/* 확정된 장소: 한 줄짜리 납작한 상자. 왼쪽은 이름·주소, 오른쪽은 지도 버튼 */}
         {slot.confirmed && (
           <View style={styles.confirmed}>
-            <ThemedText type="small" style={styles.white}>
-              ✅ 확정
-            </ThemedText>
-            <ThemedText style={styles.white}>{slot.confirmed.name}</ThemedText>
-            <ThemedText type="small" style={styles.whiteSoft}>
-              {slot.confirmed.address}
-            </ThemedText>
-            <View style={styles.titleRow}>
-              <Pressable
-                onPress={() => openMap(slot.confirmed!)}
-                style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
-                <ThemedText type="small" style={styles.blue}>
-                  🗺️ 지도 앱에서 열기
-                </ThemedText>
-              </Pressable>
-              {isHost && !completed && (
-                <Pressable
-                  onPress={() => props.onConfirm(slot, null)}
-                  style={({ pressed }) => pressed && { opacity: 0.5 }}>
-                  <ThemedText type="small" style={[styles.white, styles.underline]}>
-                    확정 취소
-                  </ThemedText>
-                </Pressable>
-              )}
+            <View style={styles.flex}>
+              <ThemedText type="smallBold" style={styles.white} numberOfLines={1}>
+                ✅ {slot.confirmed.name}
+              </ThemedText>
+              <ThemedText type="small" style={styles.whiteSoft} numberOfLines={1}>
+                {slot.confirmed.address}
+              </ThemedText>
             </View>
+            <Pressable
+              onPress={() => openMap(slot.confirmed!)}
+              style={({ pressed }) => [styles.mapPill, pressed && { opacity: 0.7 }]}>
+              <ThemedText type="small" style={styles.blue}>
+                🗺️ 지도
+              </ThemedText>
+            </Pressable>
           </View>
+        )}
+        {slot.confirmed && isHost && !completed && (
+          <Pressable
+            onPress={() => props.onConfirm(slot, null)}
+            style={({ pressed }) => [styles.cancelLink, pressed && { opacity: 0.5 }]}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.underline}>
+              확정 취소
+            </ThemedText>
+          </Pressable>
         )}
 
         {/* 각자 고른 곳: 모든 참여자를 보여 주고, 아직 안 고른 사람은 "고르는 중". 확정 후 접힌 칸에선 숨겨요 */}
@@ -393,26 +377,33 @@ const styles = StyleSheet.create({
     minHeight: 24, // 빈 시간 점 사이 간격 (일정을 넣기 전엔 촘촘하게)
     paddingTop: 1,
   },
-  travelBody: { paddingVertical: Spacing.one },
+  travelBody: { paddingVertical: 0 },
   walkBody: { paddingVertical: 0 }, // 도보는 여백 없이 "사이에 낀" 느낌으로
   walkText: { fontSize: 11, lineHeight: 14, color: GREEN },
-  slotBody: { gap: Spacing.one, paddingBottom: Spacing.three },
-  slotCompact: { paddingBottom: Spacing.one },
+  slotBody: { gap: Spacing.one, paddingBottom: Spacing.two },
+  slotCompact: { paddingBottom: 0, gap: Spacing.half },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   add: { color: BLUE, fontWeight: 700 },
-  confirmed: { backgroundColor: BLUE, borderRadius: 14, padding: Spacing.two, gap: Spacing.half },
+  confirmed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    backgroundColor: BLUE,
+    borderRadius: 12,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+  },
+  mapPill: {
+    backgroundColor: '#ffffff',
+    borderRadius: 999,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+  },
+  cancelLink: { alignSelf: 'flex-end' },
   white: { color: '#ffffff', fontWeight: 700 },
   whiteSoft: { color: '#ffffffcc' },
   blue: { color: BLUE, fontWeight: 700 },
   underline: { textDecorationLine: 'underline' },
-  whiteButton: {
-    flex: 1,
-    marginTop: Spacing.one,
-    paddingVertical: Spacing.two,
-    borderRadius: 10,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-  },
   picks: { borderRadius: 12, padding: Spacing.two, gap: Spacing.half },
 });
