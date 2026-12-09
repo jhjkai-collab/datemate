@@ -22,6 +22,7 @@ import {
   View,
 } from 'react-native';
 
+import { PullRing } from '@/components/pull-ring';
 import { SlotEditor } from '@/components/slot-editor';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -47,6 +48,7 @@ import { loadParticipantId } from '@/utils/storage';
 import { EXTRA_HOURS, HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
 
 const BLUE = '#208AEF';
+const PULL_DISTANCE = 90; // 이만큼(픽셀) 더 당겨야 동그라미가 다 차요
 
 // 개발 중에만 진짜 오류 내용을 붙여서 보여 줘요. (원인 찾기용)
 function errorDetail(error: unknown): string {
@@ -72,6 +74,8 @@ export default function SessionScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
   const [extraHours, setExtraHours] = useState(EXTRA_HOURS);
+  const [pull, setPull] = useState(0); // 맨 아래에서 얼마나 더 당겼는지 (0~1)
+  const [extending, setExtending] = useState(false); // 시간을 늘리는 중인지
   // useRef: 화면을 다시 그리지 않고 값만 기억하는 상자. "지금 저장 중인지" 표시에 써요.
   const busy = useRef(false);
 
@@ -266,15 +270,31 @@ export default function SessionScreen() {
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
-        // 스크롤할 때마다 "바닥 근처까지 왔는지" 확인해서, 왔으면 시간을 4시간 더 늘려요. (완료 전에만)
+        // 맨 아래에서 더 당긴 거리만큼 동그라미가 차요. 다 찬 상태로 손을 떼면 시간이 늘어나요. (완료 전에만)
         onScroll={(event) => {
-          if (completed) return;
-          const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-          // 보이는 화면 아래 끝 + 40 이 전체 길이보다 크면 = 바닥에 거의 닿음
-          const nearBottom = layoutMeasurement.height + contentOffset.y + 40 >= contentSize.height;
-          if (nearBottom) setExtraHours((h) => Math.min(h + EXTRA_HOURS, 24 * 3)); // 최대 3일치까지
+          if (completed || extending) return;
+          const { layoutMeasurement, contentOffset, contentSize, contentInset } = event.nativeEvent;
+          // 바닥을 넘어서 더 당긴 거리 (아이폰은 끝에서 고무줄처럼 늘어나요)
+          // 끝까지 내렸을 때의 위치(maxOffset)보다 더 내려간 만큼. (내용이 화면보다 짧으면 maxOffset = 0)
+          const maxOffset = Math.max(
+            0,
+            contentSize.height + contentInset.bottom - layoutMeasurement.height,
+          );
+          const over = contentOffset.y - maxOffset;
+          // 0~1 사이로 맞춰요. 다시 올리면 over가 줄어서 자동으로 취소돼요.
+          setPull(Math.max(0, Math.min(1, over / PULL_DISTANCE)));
         }}
-        scrollEventThrottle={250} // 0.25초에 한 번만 확인 (너무 자주 하면 느려져요)
+        onScrollEndDrag={() => {
+          // 손을 뗐을 때 동그라미가 다 차 있으면 → 잠깐 빙글빙글 돈 뒤 4시간 늘려요
+          if (completed || extending || pull < 1) return;
+          setExtending(true);
+          setTimeout(() => {
+            setExtraHours((h) => Math.min(h + EXTRA_HOURS, 24 * 3)); // 최대 3일치까지
+            setExtending(false);
+            setPull(0);
+          }, 600);
+        }}
+        scrollEventThrottle={32} // 0.03초마다 확인 (동그라미가 부드럽게 차오르게)
       >
         <ThemedText type="subtitle">{session.area}에서 만나요 🎉</ThemedText>
 
@@ -352,6 +372,10 @@ export default function SessionScreen() {
               {completed ? '✏️ 다시 편집하기' : '✅ 일정 완료하기'}
             </ThemedText>
           </Pressable>
+        )}
+        {/* 맨 아래: 더 당기면 시간이 늘어나는 동그라미 (완료 전에만) */}
+        {!completed && !planError && (
+          <PullRing progress={pull} loading={extending} hours={EXTRA_HOURS} />
         )}
       </ScrollView>
 
