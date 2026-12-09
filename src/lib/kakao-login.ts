@@ -24,6 +24,7 @@ import { forgetAllParticipantIds, loadNickname, saveNickname } from '@/utils/sto
 export type Account = {
   kakao: boolean; // 카카오가 붙어 있으면 true (= 가입한 사람)
   name: string | null; // 카카오 닉네임
+  nickname: string | null; // 이 계정의 datemate 닉네임 (계정 하나에 닉네임 하나)
 };
 
 // 이미 다른 이름표에 붙어 있는 카카오 계정일 때 던지는 오류
@@ -33,6 +34,8 @@ export class AlreadyLinkedError extends Error {}
 // 카카오에 다녀오는 동안 "무엇을 하던 중이었는지" 기억하는 이름표.
 // 웹은 카카오에 갔다 오면서 페이지가 새로 열리기 때문에, 폰 저장소에 적어 둬야 해요.
 const PENDING_KEY = 'datemate:pendingLogin';
+// 로그인 전 기록을 새 계정으로 옮길 때 쓰는 "합치기 표" (supabase/009_merge_and_rename.sql)
+const MERGE_KEY = 'datemate:mergeTicket';
 type Pending = 'link' | 'switch';
 
 // 로그인을 마치고 돌아올 주소: 기록 탭
@@ -60,7 +63,12 @@ export async function getAccount(): Promise<Account> {
   const kakao = data.session?.user.identities?.find((identity) => identity.provider === 'kakao');
   const info = kakao?.identity_data ?? {};
   const name = info.name ?? info.nickname ?? info.full_name ?? null;
-  return { kakao: Boolean(kakao), name: typeof name === 'string' ? name : null };
+  const nickname = data.session?.user.user_metadata?.nickname; // 계정에 저장해 둔 닉네임
+  return {
+    kakao: Boolean(kakao),
+    name: typeof name === 'string' ? name : null,
+    nickname: typeof nickname === 'string' ? nickname : null,
+  };
 }
 
 // 아이폰: 앱 안에서 카카오 로그인 창을 열고, 돌아오면 code를 로그인 표로 바꿔요.
@@ -83,6 +91,7 @@ async function goToKakao(kind: Pending): Promise<boolean> {
   const redirectTo = redirectUrl();
   const options = { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' };
   await AsyncStorage.setItem(PENDING_KEY, kind);
+  if (kind === 'switch') await prepareMerge();
   try {
     const { data, error } =
       kind === 'link'
@@ -130,23 +139,68 @@ export async function finishPendingLogin(): Promise<
   if (errorCode === 'identity_already_exists') return 'alreadyLinked';
 
   const account = await getAccount();
-  if (!account.kakao) return 'failed';
-  await ensureNickname(account.name);
-  if (pending === 'switch') {
-    // 다른 계정으로 갈아탔으니, 이 폰에 적어 둔 "예전 이름표의 참여 기록"은 지워요.
-    // 진짜 기록은 데이터베이스에 있고, 곧 새 계정 것으로 다시 찾아와요.
-    await forgetAllParticipantIds();
-    return 'switched';
+  if (!account.kakao) {
+    await AsyncStorage.removeItem(MERGE_KEY);
+    return 'failed';
   }
-  return 'linked';
+  if (pending === 'switch') {
+    // 로그인 전(보이지 않는 이름표)에 만든 만남을 새 계정으로 옮겨요.
+    await finishMerge();
+    // 이 폰에 적어 둔 "예전 이름표의 참여 기록"은 지워요.
+    // 진짜 기록은 데이터베이스에 있고, 기록 탭이 새 계정 것으로 다시 찾아와요.
+    await forgetAllParticipantIds();
+  }
+  await syncNickname(account);
+  return pending === 'switch' ? 'switched' : 'linked';
 }
 
-// 첫 화면에서 바로 카카오로 로그인하면 아직 닉네임이 없어요.
-// 그럴 땐 카카오 닉네임을 규칙(2~10자, 한글·영문·숫자)에 맞게 다듬어서 써요.
-async function ensureNickname(kakaoName: string | null): Promise<void> {
-  if (await loadNickname()) return; // 이미 있으면 그대로
-  const cleaned = (kakaoName ?? '').replace(/[^가-힣a-zA-Z0-9]/g, '').slice(0, 10); // 허용 안 되는 글자 빼기
-  await saveNickname(validateNickname(cleaned).ok ? cleaned : '카카오친구');
+// ── 로그인 전 기록 합치기 ──
+// 카카오에 가기 전에, 지금 이름표가 "로그인 안 한 이름표"면 합치기 표를 받아 둬요.
+async function prepareMerge(): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session?.user.is_anonymous) return; // 이미 카카오 계정이면 옮길 게 없어요
+    const { data: ticket, error } = await supabase.rpc('create_merge_ticket');
+    if (error) throw error;
+    await AsyncStorage.setItem(MERGE_KEY, String(ticket));
+  } catch (error) {
+    console.warn('합치기 표 받기 실패:', error); // 실패해도 로그인은 계속해요
+  }
+}
+
+// 카카오 계정으로 로그인한 뒤, 받아 둔 표를 내서 기록을 옮겨요.
+async function finishMerge(): Promise<void> {
+  const ticket = await AsyncStorage.getItem(MERGE_KEY);
+  if (!ticket) return;
+  await AsyncStorage.removeItem(MERGE_KEY);
+  const { error } = await supabase.rpc('redeem_merge_ticket', { t: ticket });
+  if (error) console.warn('기록 합치기 실패:', error);
+}
+
+// ── 닉네임: 계정 하나에 닉네임 하나 ──
+// - 계정에 닉네임이 저장돼 있으면 → 그 닉네임을 이 폰에서도 써요 (어느 폰이든 같은 닉네임)
+// - 없으면(처음 가입) → 지금 폰의 닉네임을 계정에 저장해요. 폰에도 없으면 카카오 닉네임을 다듬어서 써요.
+async function syncNickname(account: Account): Promise<void> {
+  if (account.nickname) {
+    await saveNickname(account.nickname);
+    return;
+  }
+  let nickname = await loadNickname();
+  if (!nickname) {
+    const cleaned = (account.name ?? '').replace(/[^가-힣a-zA-Z0-9]/g, '').slice(0, 10); // 허용 안 되는 글자 빼기
+    nickname = validateNickname(cleaned).ok ? cleaned : '카카오친구';
+    await saveNickname(nickname);
+  }
+  await supabase.auth.updateUser({ data: { nickname } }); // 계정에 닉네임 저장
+}
+
+// 닉네임 바꾸기: 이 폰 + (가입했으면) 계정 + 내가 참여한 만남들의 닉네임을 한꺼번에 바꿔요.
+export async function changeNickname(nickname: string): Promise<void> {
+  await saveNickname(nickname);
+  const account = await getAccount();
+  if (account.kakao) await supabase.auth.updateUser({ data: { nickname } });
+  const { error } = await supabase.rpc('rename_me', { new_name: nickname });
+  if (error) console.warn('만남 닉네임 바꾸기 실패:', error);
 }
 
 // 로그아웃: 카카오 계정에서 나가고, 새 "보이지 않는 이름표"로 다시 시작해요.
