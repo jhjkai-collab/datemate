@@ -242,3 +242,14 @@ export async function setCompleted(sessionId: string, done: boolean): Promise<vo
     .eq('id', sessionId);
   if (error) throw error;
 }
+
+// 일정 칸의 끝 시각을 바꿔요. (타임라인에서 손잡이를 끌거나, 길이 바꾸기 창에서)
+// ⚠️ 서버에서 011_slot_resize.sql을 실행해야 바꿀 수 있어요. 만든 사람(방장)만 가능해요.
+export async function resizeSlot(slotId: string, endAt: Date): Promise<void> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
+  const { error } = await supabase
+    .from('plan_slots')
+    .update({ end_at: endAt.toISOString() })
+    .eq('id', slotId);
+  if (error) throw error;
+}

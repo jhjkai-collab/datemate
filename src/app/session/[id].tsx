@@ -37,6 +37,7 @@ import {
   addSlot,
   confirmSlot,
   deleteSlot,
+  resizeSlot,
   listPicks,
   listSlots,
   pickPlace,
@@ -53,10 +54,11 @@ import { estimateTravel } from '@/utils/travel';
 import {
   EXTRA_HOURS,
   formatClock,
-  HOUR_MS,
-  maxHoursFrom,
+  maxStepsFrom,
   overlaps,
+  pointIndex,
   pointTime,
+  slotSteps,
 } from '@/utils/timeline';
 import { supabase } from '@/lib/supabase';
 
@@ -82,7 +84,8 @@ export default function SessionScreen() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [planError, setPlanError] = useState(false); // 일정 표를 못 불러왔는지 (004 명령문 실행 전 등)
-  const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 점 번호
+  const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 칸 번호
+  const [resizing, setResizing] = useState<Slot | null>(null); // 길이 바꾸기 창을 연 일정
   const [refreshing, setRefreshing] = useState(false);
   // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
   const [extraHours, setExtraHours] = useState(EXTRA_HOURS);
@@ -197,14 +200,14 @@ export default function SessionScreen() {
   }
 
   // 일정 넣기 창에서 "일정 넣기"를 눌렀을 때
-  function handleAddSlot(session: Session, kind: SlotKind, hours: number) {
+  function handleAddSlot(session: Session, kind: SlotKind, steps: number) {
     if (editingIndex === null) return;
-    if (overlaps(session.meetAt, slots, editingIndex, hours)) {
+    if (overlaps(session.meetAt, slots, editingIndex, steps)) {
       showAlert('다른 일정과 겹쳐요', '시간을 줄이거나 다른 시간에 넣어 주세요.');
       return;
     }
     const startAt = pointTime(session.meetAt, editingIndex);
-    const endAt = new Date(startAt.getTime() + hours * HOUR_MS);
+    const endAt = pointTime(startAt, steps); // 시작에서 steps칸(30분씩) 뒤
     saveAndReload(() => addSlot(id, startAt, endAt, kind), '일정을 넣지 못했어요');
   }
 
@@ -244,6 +247,24 @@ export default function SessionScreen() {
       destructive: true,
     });
     if (ok) saveAndReload(() => confirmSlot(slot.id, null), '저장하지 못했어요');
+  }
+
+  // 일정 길이 바꾸기 (손잡이를 끌거나, 길이 바꾸기 창에서). steps = 새 길이(30분 칸 수)
+  function handleResize(slot: Slot, steps: number) {
+    if (steps === slotSteps(slot)) return; // 그대로면 저장할 필요 없어요
+    // 화면부터 바로 바꾸고(빠르게 느껴지게), 서버에 저장해요. 실패하면 다시 불러와서 되돌려요.
+    const endAt = pointTime(slot.startAt, steps);
+    setSlots(slots.map((s) => (s.id === slot.id ? { ...s, endAt } : s)));
+    saveAndReload(
+      () => resizeSlot(slot.id, endAt),
+      '시간을 바꾸지 못했어요 (Supabase에 011 명령문을 실행했는지 확인해 주세요)',
+    );
+  }
+
+  // 이 일정이 늘어날 수 있는 최대 칸 수 (자기 자신은 빼고, 다음 일정 전까지)
+  function maxStepsFor(meetAt: Date, slot: Slot): number {
+    const others = slots.filter((s) => s.id !== slot.id);
+    return maxStepsFrom(meetAt, others, pointIndex(meetAt, slot.startAt));
   }
 
   async function handleDelete(slot: Slot) {
@@ -482,6 +503,9 @@ export default function SessionScreen() {
             onPick={handlePick}
             onConfirm={handleConfirm}
             onDelete={handleDelete}
+            onResize={handleResize}
+            onEditTime={setResizing}
+            maxStepsFor={(slot) => maxStepsFor(session.meetAt, slot)}
           />
         )}
 
@@ -540,9 +564,18 @@ export default function SessionScreen() {
       {/* 일정 넣기 창 */}
       <SlotEditor
         startAt={editingIndex === null ? null : pointTime(session.meetAt, editingIndex)}
-        maxHours={editingIndex === null ? 1 : maxHoursFrom(session.meetAt, slots, editingIndex)}
-        onSubmit={(kind, hours) => handleAddSlot(session, kind, hours)}
+        maxSteps={editingIndex === null ? 1 : maxStepsFrom(session.meetAt, slots, editingIndex)}
+        onSubmit={(kind, steps) => handleAddSlot(session, kind, steps)}
         onClose={() => setEditingIndex(null)}
+      />
+      {/* 길이 바꾸기 창 (일정 시간 글자를 눌렀을 때) */}
+      <SlotEditor
+        startAt={resizing ? resizing.startAt : null}
+        maxSteps={resizing ? maxStepsFor(session.meetAt, resizing) : 1}
+        fixedKind={resizing?.kind}
+        initialSteps={resizing ? slotSteps(resizing) : undefined}
+        onSubmit={(_kind, steps) => resizing && handleResize(resizing, steps)}
+        onClose={() => setResizing(null)}
       />
     </ThemedView>
   );

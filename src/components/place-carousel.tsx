@@ -194,6 +194,12 @@ export function PlaceCarousel({
               outputRange: [VEIL, 0, VEIL],
               extrapolate: 'clamp',
             });
+            // 가운데 카드 물들이기: 가운데면 1(연한 주인공 색), 옆이면 0
+            const glow = scrollX.interpolate({
+              inputRange,
+              outputRange: [0, 1, 0],
+              extrapolate: 'clamp',
+            });
             return (
               <Animated.View
                 key={place.id}
@@ -212,6 +218,11 @@ export function PlaceCarousel({
                   },
                   (mine || confirmed || landed) && { borderColor: theme.accent, borderWidth: 2 },
                 ]}>
+                {/* 가운데 카드만 연한 주인공 색으로 살짝 물들여서 "지금 이 가게"인 걸 알려 줘요 (글자 뒤에 깔려요) */}
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.blind, { backgroundColor: theme.accentSoft, opacity: glow }]}
+                />
                 {landed && (
                   <ThemedText type="small" style={[styles.bold, { color: theme.accent }]}>
                     🎯 오늘은 여기 어때요?
@@ -295,7 +306,7 @@ export function PlaceCarousel({
                   )}
                 </View>
 
-                {/* 블라인드: 옆 카드 위에 내려오는 가로 날개들. 손가락 터치는 통과시켜요(pointerEvents) */}
+                {/* 흐린 막: 옆 카드 위에 덮이는 매끈한 반투명 막. 손가락 터치는 통과시켜요(pointerEvents) */}
                 <Animated.View
                   pointerEvents="none"
                   style={[styles.blind, { backgroundColor: theme.background, opacity: blind }]}

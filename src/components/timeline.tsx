@@ -3,7 +3,14 @@
 //  - 일정 칸: 좌우로 넘기는 장소 카드 + 각자 고른 장소 + 확정
 //  - 일정 사이: 🚶/🚇 이동 시간 (대략)
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  type GestureResponderEvent,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { PlaceCarousel } from '@/components/place-carousel';
 import { ThemedText } from '@/components/themed-text';
@@ -28,7 +35,15 @@ import {
   summaryToPlace,
 } from '@/utils/plan';
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
-import { formatClock, pointCount, pointIndex, pointTime } from '@/utils/timeline';
+import {
+  formatClock,
+  formatDuration,
+  pointCount,
+  pointIndex,
+  pointTime,
+  slotSteps,
+  STEPS_PER_HOUR,
+} from '@/utils/timeline';
 
 const GREEN = '#2DB84C'; // 도보 이동 구간 점선 색
 
@@ -64,6 +79,9 @@ export type TimelineProps = {
   onPick: (slot: Slot, place: Place) => void;
   onConfirm: (slot: Slot, place: PlaceSummary | null) => void; // null = 확정 취소
   onDelete: (slot: Slot) => void;
+  onResize: (slot: Slot, steps: number) => void; // 손잡이를 끌어서 길이를 바꿨을 때 (steps = 30분 칸 수)
+  onEditTime: (slot: Slot) => void; // 시간 글자를 눌렀을 때 → 길이 바꾸기 창
+  maxStepsFor: (slot: Slot) => number; // 이 일정이 늘어날 수 있는 최대 칸 수
 };
 
 export function Timeline(props: TimelineProps) {
@@ -127,7 +145,11 @@ function layoutRows(meetAt: Date, slots: Slot[], count: number, completed: boole
   while (i < count) {
     const slot = slots.find((s) => pointIndex(meetAt, s.startAt) === i);
     if (!slot) {
-      if (!completed || i === 0) items.push({ type: 'empty', index: i });
+      // 빈 점은 정각(2칸마다)에만 보여 줘요. 단, 30분에 끝난 일정 바로 뒤에는 그 자리에도 하나 보여 줘요.
+      const onHour = i % STEPS_PER_HOUR === 0;
+      const rightAfterSlot = previous !== null && pointIndex(meetAt, previous.endAt) === i;
+      if ((!completed && (onHour || rightAfterSlot)) || i === 0)
+        items.push({ type: 'empty', index: i });
       i++;
       continue;
     }
@@ -264,6 +286,9 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
     };
   }, [area, tastesKey]);
 
+  // 길이를 바꿀 수 있는지: 방장이고, 일정 완료 전일 때
+  const canResize = isHost && !completed;
+
   // 확정되고 카드를 접어 둔 상태 = 짧게 보여 주기
   const compact = slot.confirmed !== null && !showCards;
 
@@ -349,11 +374,22 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
       <Rail dot filled />
       {/* 확정되고 카드를 접어 둔 칸은 아래 여백을 더 줄여서 촘촘하게 보여요 */}
       <View style={[styles.body, styles.slotBody, compact && styles.slotCompact]}>
-        {/* 제목 줄: 13:00 ~ 15:00 · 🎉 놀거리 [삭제] */}
+        {/* 제목 줄: 13:00 ~ 15:00 · 🎉 놀거리 [삭제]. 방장은 시간을 눌러서 길이를 바꿀 수 있어요 */}
         <View style={styles.titleRow}>
-          <ThemedText type="smallBold" style={styles.flex}>
-            {formatClock(slot.startAt)} ~ {formatClock(slot.endAt)} · {SLOT_KINDS[slot.kind].label}
-          </ThemedText>
+          <Pressable
+            onPress={() => props.onEditTime(slot)}
+            disabled={!canResize}
+            style={({ pressed }) => [styles.flex, pressed && { opacity: 0.5 }]}>
+            <ThemedText type="smallBold">
+              {formatClock(slot.startAt)} ~ {formatClock(slot.endAt)} ·{' '}
+              {SLOT_KINDS[slot.kind].label}
+              {canResize && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {'  '}✎ {formatDuration(slotSteps(slot))}
+                </ThemedText>
+              )}
+            </ThemedText>
+          </Pressable>
           {isHost && !completed && (
             <Pressable
               onPress={() => props.onDelete(slot)}
@@ -492,7 +528,81 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
             </CardList>
           </View>
         )}
+
+        {/* 맨 아래 손잡이: 아래로 끌면 길어지고, 위로 끌면 짧아져요 (방장만) */}
+        {canResize && (
+          <ResizeHandle
+            slot={slot}
+            maxSteps={props.maxStepsFor(slot)}
+            onResize={(steps) => props.onResize(slot, steps)}
+          />
+        )}
       </View>
+    </View>
+  );
+}
+
+// ── 길이 조절 손잡이 ──
+// 손가락(마우스)을 위아래로 끌면 PX_PER_STEP 픽셀마다 30분씩 바뀌어요.
+// 끄는 동안 "~21:30 · 2시간 30분"을 미리 보여 주고, 손을 떼면 저장해요.
+const PX_PER_STEP = 24;
+
+function ResizeHandle({
+  slot,
+  maxSteps,
+  onResize,
+}: {
+  slot: Slot;
+  maxSteps: number;
+  onResize: (steps: number) => void;
+}) {
+  const theme = useTheme();
+  const start = slotSteps(slot); // 끌기 시작할 때의 길이
+  const [preview, setPreview] = useState<number | null>(null); // 끄는 중인 길이 (안 끌면 null)
+  const [originY, setOriginY] = useState(0); // 끌기 시작한 손가락 높이
+
+  // 손가락이 움직인 거리(dy) → 새 길이. 1칸(30분) ~ maxSteps 사이로 제한해요.
+  const stepsFor = (pageY: number) =>
+    Math.max(1, Math.min(maxSteps, start + Math.round((pageY - originY) / PX_PER_STEP)));
+
+  // 리액트 네이티브의 "터치 담당자(responder)" 기능: 이 손잡이가 터치를 맡겠다고 손을 들면,
+  // 손가락이 움직일 때마다 onResponderMove가 불려요. 화면 스크롤에 터치를 뺏기지 않게 막아 둬요.
+  const touch = {
+    onStartShouldSetResponder: () => true,
+    onMoveShouldSetResponderCapture: () => true,
+    onResponderTerminationRequest: () => false,
+    onResponderGrant: (e: GestureResponderEvent) => {
+      setOriginY(e.nativeEvent.pageY);
+      setPreview(start);
+    },
+    onResponderMove: (e: GestureResponderEvent) => setPreview(stepsFor(e.nativeEvent.pageY)),
+    onResponderRelease: (e: GestureResponderEvent) => {
+      setPreview(null);
+      onResize(stepsFor(e.nativeEvent.pageY));
+    },
+    onResponderTerminate: () => setPreview(null),
+  };
+
+  const dragging = preview !== null;
+  return (
+    <View
+      {...touch}
+      accessibilityLabel="끌어서 일정 길이 바꾸기"
+      style={[styles.handle, dragging && { backgroundColor: theme.accentSoft }]}>
+      <View
+        style={[
+          styles.grip,
+          { backgroundColor: dragging ? theme.accent : theme.backgroundSelected },
+        ]}
+      />
+      <ThemedText
+        type="small"
+        style={dragging ? { color: theme.accent, fontWeight: 700 } : undefined}
+        themeColor={dragging ? undefined : 'textSecondary'}>
+        {dragging
+          ? `~${formatClock(pointTime(slot.startAt, preview))} · ${formatDuration(preview)}`
+          : '↕ 끌어서 시간 조절'}
+      </ThemedText>
     </View>
   );
 }
@@ -566,6 +676,15 @@ const styles = StyleSheet.create({
   walkText: { fontSize: 11, lineHeight: 14, color: GREEN },
   slotBody: { gap: Spacing.one, paddingBottom: Spacing.two },
   slotCompact: { paddingBottom: 0, gap: Spacing.half },
+  handle: {
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: Spacing.one,
+    borderRadius: 12,
+    cursor: 'ns-resize', // 웹: 마우스를 올리면 위아래 화살표
+    userSelect: 'none', // 웹: 끌 때 글자가 선택되지 않게
+  },
+  grip: { width: 40, height: 5, borderRadius: 3 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   add: { fontWeight: 700 }, // 색은 테마 색

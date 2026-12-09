@@ -42,5 +42,3 @@ export function tastesForKind(kind: SlotKind, sessionTastes: TasteId[]): TasteId
   return chosen.length > 0 ? chosen : info.fallback;
 }
 
-// 일정 칸 길이로 고를 수 있는 시간 (1~4시간)
-export const SLOT_HOURS = [1, 2, 3, 4];
