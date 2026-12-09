@@ -19,12 +19,15 @@ import { openKakaoRoute } from '@/utils/open-route';
 import { chooseOne } from '@/utils/dialog';
 import { openSafeUrl } from '@/utils/safe-url';
 import type { Participant } from '@/utils/participants';
-import { summarize } from '@/utils/plan';
+import { isNote, NOTE_MAX, noteFromSummary, noteToPlace, summarize } from '@/utils/plan';
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
 import { formatClock, pointCount, pointIndex, pointTime } from '@/utils/timeline';
 
 const BLUE = '#208AEF';
 const GREEN = '#2DB84C'; // 도보 이동 구간 점선 색
+
+// 직접 적기 입력칸 예시 글 (칸 종류별)
+const NOTE_EXAMPLES = { meal: '치킨 시켜 먹기', cafe: '집에서 커피', play: '보드게임' } as const;
 
 // 같은 검색을 여러 번 하지 않게, 검색 결과를 잠깐 기억해 두는 곳 (앱을 끄면 사라져요)
 // Map: "이름표 → 값" 모음. 이름표는 "지역|취향들" 이에요.
@@ -234,6 +237,8 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   // 직접 검색: query = 검색창 글자, found = 검색 결과 (null이면 추천 목록을 보여 줘요)
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<null | 'loading' | string | Place[]>(null);
+  // 직접 적기 입력칸 글자
+  const [note, setNote] = useState('');
 
   // 이 칸 종류에 맞는 장소를 찾아요. (밥이면 한식·일식…, 카페면 카페·술집…)
   const searchTastes = tastesForKind(slot.kind, tastes);
@@ -265,7 +270,21 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
   // 카드에 보여 줄 목록: 직접 검색한 결과가 있으면 그것, 없으면 추천 목록
   const shown = found ?? places;
-  const cardPlaces = Array.isArray(shown) ? shown : [];
+  // 누군가 직접 적은 항목(고른 것·확정된 것)을 카드로 만들어서 맨 앞에 붙여요. (같은 글자는 한 장만)
+  const noteCards: Place[] = [];
+  for (const summary of [slot.confirmed, ...slotPicks.map((p) => p.place)]) {
+    if (summary && isNote(summary.id) && !noteCards.some((n) => n.id === summary.id)) {
+      noteCards.push(noteFromSummary(summary, searchTastes[0]));
+    }
+  }
+  const cardPlaces = [...noteCards, ...(Array.isArray(shown) ? shown : [])];
+
+  // "✏️ 직접 적기": 적은 글자를 내 선택으로 바로 골라요. 그러면 다른 사람에게도 카드로 보여요.
+  function addNote() {
+    if (note.trim().length === 0) return;
+    props.onPick(slot, noteToPlace(note, searchTastes[0]));
+    setNote('');
+  }
 
   // 검색창에서 "검색"(엔터)을 눌렀을 때
   async function runSearch() {
@@ -329,17 +348,23 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
               ✅ 확정
             </ThemedText>
             <ThemedText style={styles.white}>{slot.confirmed.name}</ThemedText>
-            <ThemedText type="small" style={styles.whiteSoft}>
-              {slot.confirmed.address}
-            </ThemedText>
+            {slot.confirmed.address !== '' && (
+              <ThemedText type="small" style={styles.whiteSoft}>
+                {slot.confirmed.address}
+              </ThemedText>
+            )}
             <View style={styles.titleRow}>
-              <Pressable
-                onPress={() => openMap(slot.confirmed!)}
-                style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
-                <ThemedText type="small" style={styles.blue}>
-                  🗺️ 지도 앱에서 열기
-                </ThemedText>
-              </Pressable>
+              {/* 직접 적은 항목은 지도 위치가 없어서 지도 버튼을 숨겨요 */}
+              {!isNote(slot.confirmed.id) && (
+                <Pressable
+                  onPress={() => openMap(slot.confirmed!)}
+                  style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
+                  <ThemedText type="small" style={styles.blue}>
+                    🗺️ 지도 앱에서 열기
+                  </ThemedText>
+                </Pressable>
+              )}
+              {isNote(slot.confirmed.id) && <View style={styles.flex} />}
               {isHost && !completed && (
                 <Pressable
                   onPress={() => props.onConfirm(slot, null)}
@@ -403,11 +428,33 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
                 ‘{query}’ 검색 결과 {found.length}곳 · ✕를 누르면 추천으로 돌아가요
               </ThemedText>
             )}
+            {/* 직접 적기: 지도에 없는 곳에서 만날 때, 뭘 먹을지·할지를 글로 적어요 */}
+            <View style={[styles.searchBox, { backgroundColor: theme.backgroundElement }]}>
+              <TextInput
+                value={note}
+                onChangeText={setNote}
+                onSubmitEditing={addNote}
+                returnKeyType="done"
+                maxLength={NOTE_MAX}
+                placeholder={`✏️ 직접 적기 (예: ${NOTE_EXAMPLES[slot.kind]})`}
+                placeholderTextColor={theme.textSecondary}
+                style={[styles.searchInput, { color: theme.text }]}
+              />
+              {note.trim().length > 0 && (
+                <Pressable onPress={addNote} hitSlop={8}>
+                  <ThemedText type="small" style={styles.add}>
+                    추가
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
             <CardList
               shown={shown}
               cardPlaces={cardPlaces}
               emptyText={
-                found !== null ? '검색 결과가 없어요.' : '이 지역에서 맞는 장소를 찾지 못했어요.'
+                found !== null
+                  ? '검색 결과가 없어요. 위의 ✏️ 직접 적기로 적어 보세요.'
+                  : '이 지역에서 맞는 장소를 찾지 못했어요. 위의 ✏️ 직접 적기로 적어 보세요.'
               }>
               <PlaceCarousel
                 places={cardPlaces}
@@ -438,22 +485,22 @@ function CardList({
   emptyText: string;
   children: React.ReactNode;
 }) {
-  if (shown === 'loading') return <ActivityIndicator />;
-  if (typeof shown === 'string') {
-    return (
+  // 위에 보여 줄 상태 글: 불러오는 중이면 빙글빙글, 오류면 오류 글, 찾은 게 없으면 안내 글
+  const status =
+    shown === 'loading' ? (
+      <ActivityIndicator />
+    ) : typeof shown === 'string' || shown.length === 0 ? (
       <ThemedText type="small" themeColor="textSecondary">
-        {shown}
+        {typeof shown === 'string' ? shown : emptyText}
       </ThemedText>
-    );
-  }
-  if (cardPlaces.length === 0) {
-    return (
-      <ThemedText type="small" themeColor="textSecondary">
-        {emptyText}
-      </ThemedText>
-    );
-  }
-  return children;
+    ) : null;
+  // 직접 적은 카드가 있으면 검색이 실패해도 카드는 보여 줘요
+  return (
+    <>
+      {status}
+      {cardPlaces.length > 0 && children}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({

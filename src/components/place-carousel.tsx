@@ -58,7 +58,8 @@ export function PlaceCarousel({
               {place.name}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-              {place.category} · {place.address}
+              {/* 직접 적은 항목은 주소가 없어서 분류만 보여 줘요 */}
+              {place.address ? `${place.category} · ${place.address}` : place.category}
             </ThemedText>
             {/* 누가 골랐는지 */}
             <ThemedText type="small" style={styles.who} numberOfLines={1}>
@@ -66,25 +67,27 @@ export function PlaceCarousel({
               {who.length > 0 ? `🙋 ${who.join(', ')}` : ' '}
             </ThemedText>
 
-            {/* 지도 버튼: 리뷰 확인용 */}
-            <View style={styles.links}>
-              {[
-                { label: '카카오', url: kakaoMapUrl(place) },
-                { label: '네이버', url: naverMapUrl(place) },
-                { label: '구글', url: googleMapUrl(place) },
-              ].map((link) => (
-                <Pressable
-                  key={link.label}
-                  onPress={() => openSafeUrl(link.url)}
-                  style={({ pressed }) => [
-                    styles.pill,
-                    { borderColor: theme.textSecondary },
-                    pressed && { opacity: 0.5 },
-                  ]}>
-                  <ThemedText type="small">{link.label}</ThemedText>
-                </Pressable>
-              ))}
-            </View>
+            {/* 지도 버튼: 리뷰 확인용. 직접 적은 항목(지도 주소 없음)은 숨겨요 */}
+            {place.kakaoUrl !== '' && (
+              <View style={styles.links}>
+                {[
+                  { label: '카카오', url: kakaoMapUrl(place) },
+                  { label: '네이버', url: naverMapUrl(place) },
+                  { label: '구글', url: googleMapUrl(place) },
+                ].map((link) => (
+                  <Pressable
+                    key={link.label}
+                    onPress={() => openSafeUrl(link.url)}
+                    style={({ pressed }) => [
+                      styles.pill,
+                      { borderColor: theme.textSecondary },
+                      pressed && { opacity: 0.5 },
+                    ]}>
+                    <ThemedText type="small">{link.label}</ThemedText>
+                  </Pressable>
+                ))}
+              </View>
+            )}
 
             {/* 고르기 / 확정 버튼 */}
             <View style={styles.links}>

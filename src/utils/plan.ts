@@ -3,6 +3,7 @@ import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { Coords, Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
+import type { TasteId } from '@/types/session';
 import { loadParticipantId } from '@/utils/storage';
 
 // ── 데이터베이스 모양 → 앱 모양 ──
@@ -67,6 +68,35 @@ function pickFromRow(row: PickRow): Pick {
       coords: toCoords(row.x, row.y),
     },
   };
+}
+
+// ── 직접 적기 ──
+// 지도에 장소가 없을 때(예: 집에서 만날 때) "치킨 시켜 먹기", "보드게임"처럼 글로 적는 항목이에요.
+// 장소 카드와 똑같이 고르고 확정할 수 있게, 장소(Place) 모양으로 만들어요.
+// id를 "note:적은 글자"로 정해서, 두 사람이 같은 글자를 적으면 같은 카드로 합쳐져요.
+export const NOTE_MAX = 30; // 직접 적기 글자 수 제한
+
+export function isNote(id: string): boolean {
+  return id.startsWith('note:');
+}
+
+export function noteToPlace(text: string, tasteId: TasteId): Place {
+  const name = text.trim().slice(0, NOTE_MAX);
+  return {
+    id: `note:${name}`,
+    name,
+    category: '✏️ 직접 적음',
+    address: '',
+    phone: '',
+    kakaoUrl: '', // 지도 주소 없음
+    tasteId,
+    coords: null, // 위치 없음 → 이동 시간·지도 버튼에서 빠져요
+  };
+}
+
+// 저장된 요약(PlaceSummary) → 카드용 장소(Place). 직접 적은 항목을 카드로 다시 보여 줄 때 써요.
+export function noteFromSummary(summary: PlaceSummary, tasteId: TasteId): Place {
+  return noteToPlace(summary.name, tasteId);
 }
 
 // 카카오 장소(Place) → 저장용 요약(PlaceSummary)
