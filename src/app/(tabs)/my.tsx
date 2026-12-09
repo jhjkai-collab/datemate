@@ -1,5 +1,6 @@
-// ⭐ 기록 화면 (10번 기능)
-// 내가 참여했던 만남을 최근 날짜부터 보여 줘요. 누르면 그 만남 화면으로 가요.
+// ⭐ 마이 화면 (예전 "기록" 탭)
+// 위에서부터: 내 정보(닉네임·카카오) → 한 줄 통계 → ❤️ 저장한 장소 → 지난 만남
+// 지난 만남은 최근 날짜부터 보여 줘요. 누르면 그 만남 화면으로 가요.
 // 지난 만남을 다시 열어 본 적이 있는 사람에게만 "가입하면 기록이 남아요" 배너를 보여 줘요.
 // 가입은 강요하지 않아요. "나중에"를 누르면 다시 안 보여요.
 // 가입 = 카카오 계정 붙이기 (lib/kakao-login.ts). 폰을 바꾸면 맨 아래 "카카오로 로그인"으로 기록을 되찾아요.
@@ -8,6 +9,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FavoriteList } from '@/components/favorite-list';
 import { SwipeRow } from '@/components/swipe-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -19,10 +21,13 @@ import {
   finishPendingLogin,
   getAccount,
   loginWithKakao,
+  changeNickname,
   logoutKakao,
   type Account,
 } from '@/lib/kakao-login';
-import { askConfirm, showAlert } from '@/utils/dialog';
+import { askConfirm, askText, showAlert } from '@/utils/dialog';
+import { listFavorites, removeFavorite, type Favorite } from '@/utils/favorites';
+import { validateNickname } from '@/utils/nickname';
 import { formatMeetAt } from '@/utils/format';
 import type { Slot } from '@/types/plan';
 import { syncMyParticipations } from '@/utils/participants';
@@ -34,16 +39,19 @@ import {
   dismissSignupBanner,
   hideSession,
   listJoinedSessionIds,
+  loadNickname,
   shouldShowSignupBanner,
 } from '@/utils/storage';
 
-export default function HistoryScreen() {
+export default function MyScreen() {
   const theme = useTheme();
   // 'loading' = 불러오는 중, 'error' = 실패, Session[] = 내 만남 목록
   const [sessions, setSessions] = useState<'loading' | 'error' | Session[]>('loading');
   const [slotsBySession, setSlotsBySession] = useState<Record<string, Slot[]>>({}); // 만남별 일정 칸
   const [showBanner, setShowBanner] = useState(false);
   const [account, setAccount] = useState<Account | null>(null); // 카카오 연결 상태
+  const [nickname, setNickname] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<Favorite[]>([]); // ❤️ 저장한 장소
 
   // useFocusEffect: 이 탭이 "화면에 보일 때마다" 실행돼요.
   // (useEffect는 처음 한 번뿐이라, 새 만남을 만들고 돌아왔을 때 목록이 안 바뀌어요)
@@ -52,6 +60,9 @@ export default function HistoryScreen() {
       // 데이터베이스에 있는 "내 참여 기록"을 먼저 폰에 받아 와요 (폰을 바꿨을 때 기록 되찾기)
       await syncMyParticipations().catch((error) => console.warn('기록 동기화 실패:', error));
       setAccount(await getAccount());
+      setNickname(await loadNickname());
+      // 저장한 장소는 010 명령문 전이면 실패해요. 그래도 나머지는 보이게 해요
+      setFavorites(await listFavorites().catch(() => []));
       const ids = await listJoinedSessionIds();
       setSessions(await listSessionsByIds(ids));
       // 일정 칸은 못 불러와도(004 명령문 전) 목록은 보이게 해요
@@ -97,6 +108,32 @@ export default function HistoryScreen() {
     setShowBanner(false);
   }
 
+  // 닉네임 바꾸기: 새 닉네임을 묻고, 규칙에 맞으면 바꿔요 (참여한 만남들의 닉네임도 같이)
+  async function handleRename() {
+    const input = await askText('새 닉네임 (2~10자, 한글·영문·숫자)', nickname ?? '');
+    if (input === null) return; // 취소
+    const name = input.trim();
+    const check = validateNickname(name);
+    if (!check.ok) {
+      showAlert('닉네임을 바꾸지 못했어요', check.message);
+      return;
+    }
+    await changeNickname(name);
+    await load();
+  }
+
+  // 저장한 장소 지우기 (화면에서 먼저 빼고, 실패하면 다시 불러와요)
+  async function handleRemoveFavorite(favorite: Favorite) {
+    setFavorites((prev) => prev.filter((f) => f.placeId !== favorite.placeId));
+    try {
+      await removeFavorite(favorite.placeId);
+    } catch (error) {
+      console.warn('저장 취소 실패:', error);
+      showAlert('지우지 못했어요', '잠시 후 다시 해 주세요.');
+      await load();
+    }
+  }
+
   async function handleLogout() {
     const ok = await askConfirm({
       title: '로그아웃할까요?',
@@ -112,7 +149,50 @@ export default function HistoryScreen() {
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="subtitle">기록</ThemedText>
+          <ThemedText type="subtitle">마이</ThemedText>
+
+          {/* 1) 내 정보 카드 */}
+          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+            <View style={styles.profileRow}>
+              <ThemedText type="subtitle" style={styles.flex}>
+                {nickname ?? ''}
+              </ThemedText>
+              <Pressable
+                onPress={handleRename}
+                style={({ pressed }) => pressed && { opacity: 0.5 }}>
+                <ThemedText type="linkPrimary">닉네임 바꾸기</ThemedText>
+              </Pressable>
+            </View>
+            {account &&
+              (account.kakao ? (
+                <View style={styles.profileRow}>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+                    ✅ 카카오 계정{account.name ? `(${account.name})` : ''}에 저장돼요
+                  </ThemedText>
+                  <Pressable
+                    onPress={handleLogout}
+                    style={({ pressed }) => pressed && { opacity: 0.5 }}>
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.underline}>
+                      로그아웃
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  로그인 없이 쓰는 중이에요 ·{' '}
+                  <ThemedText
+                    type="small"
+                    style={styles.underline}
+                    onPress={() => kakaoLogin(load)}>
+                    카카오로 로그인
+                  </ThemedText>
+                </ThemedText>
+              ))}
+            {/* 2) 한 줄 통계 */}
+            {Array.isArray(sessions) && sessions.length > 0 && (
+              <ThemedText type="small">{statsLine(sessions, favorites.length)}</ThemedText>
+            )}
+          </View>
 
           {/* 가입 안내 배너: 지난 만남을 다시 본 사람에게만, 닫으면 다시 안 보여요. 가입한 사람은 안 보여요 */}
           {showBanner && account && !account.kakao && (
@@ -139,6 +219,16 @@ export default function HistoryScreen() {
             </View>
           )}
 
+          {/* 3) 저장한 장소 */}
+          <ThemedText type="smallBold" style={styles.sectionTitle}>
+            ❤️ 저장한 장소
+          </ThemedText>
+          <FavoriteList favorites={favorites} onRemove={handleRemoveFavorite} />
+
+          {/* 4) 지난 만남 */}
+          <ThemedText type="smallBold" style={styles.sectionTitle}>
+            🗓️ 지난 만남
+          </ThemedText>
           {sessions === 'loading' ? (
             <ActivityIndicator />
           ) : sessions === 'error' ? (
@@ -180,38 +270,23 @@ export default function HistoryScreen() {
               </SwipeRow>
             ))
           )}
-
-          {/* 맨 아래: 계정 상태. 가입했으면 로그아웃, 아니면 "이미 가입했나요?" 로그인 */}
-          {account &&
-            (account.kakao ? (
-              <View style={styles.accountRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  ✅ 카카오 계정{account.name ? `(${account.name})` : ''}에 기록이 저장돼요
-                </ThemedText>
-                <Pressable
-                  onPress={handleLogout}
-                  style={({ pressed }) => pressed && { opacity: 0.5 }}>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.underline}>
-                    로그아웃
-                  </ThemedText>
-                </Pressable>
-              </View>
-            ) : (
-              <Pressable
-                onPress={() => kakaoLogin(load)}
-                style={({ pressed }) => pressed && { opacity: 0.5 }}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-                  다른 폰에서 가입했나요?{' '}
-                  <ThemedText type="small" style={styles.underline}>
-                    카카오로 로그인
-                  </ThemedText>
-                </ThemedText>
-              </Pressable>
-            ))}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
+}
+
+// 한 줄 통계: "만남 12번 · 가장 많이 간 곳 강남역 · 저장한 장소 5곳"
+function statsLine(sessions: Session[], favoriteCount: number): string {
+  // 지역별로 몇 번 갔는지 세요. 예: { 강남역: 3, 홍대: 1 }
+  const counts: Record<string, number> = {};
+  for (const session of sessions) counts[session.area] = (counts[session.area] ?? 0) + 1;
+  // 가장 많이 간 지역 (같으면 먼저 나온 것)
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+  const parts = [`📊 만남 ${sessions.length}번`];
+  if (top) parts.push(`가장 많이 간 곳 ${top}`);
+  if (favoriteCount > 0) parts.push(`저장한 장소 ${favoriteCount}곳`);
+  return parts.join(' · ');
 }
 
 // ── 카카오 가입/로그인 버튼이 하는 일 (lib/kakao-login.ts 를 불러요) ──
@@ -274,6 +349,10 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: { padding: Spacing.four, gap: Spacing.three },
   banner: { borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
+  card: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  flex: { flex: 1 },
+  sectionTitle: { marginTop: Spacing.two },
   // 카카오 공식 색: 노란 배경(#FEE500) + 검은 글자
   kakaoButton: {
     backgroundColor: '#FEE500',

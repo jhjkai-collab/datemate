@@ -17,6 +17,7 @@ import { Platform } from 'react-native';
 
 import { ensureSignedIn, resetSignIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
+import { resetFavoriteIds } from '@/utils/favorites';
 import { validateNickname } from '@/utils/nickname';
 import { forgetAllParticipantIds, loadNickname, saveNickname } from '@/utils/storage';
 
@@ -38,10 +39,10 @@ const PENDING_KEY = 'datemate:pendingLogin';
 const MERGE_KEY = 'datemate:mergeTicket';
 type Pending = 'link' | 'switch';
 
-// 로그인을 마치고 돌아올 주소: 기록 탭
+// 로그인을 마치고 돌아올 주소: 마이 탭
 function redirectUrl(): string {
-  if (Platform.OS === 'web') return `${window.location.origin}/history`;
-  return Linking.createURL('/history'); // Expo Go: exp://..., 앱: datemate://...
+  if (Platform.OS === 'web') return `${window.location.origin}/my`;
+  return Linking.createURL('/my'); // Expo Go: exp://..., 앱: datemate://...
 }
 
 // 주소 뒤에 붙은 값(?a=1&b=2 또는 #a=1)을 꺼내서 { a: '1', b: '2' } 로 만들어요.
@@ -149,6 +150,7 @@ export async function finishPendingLogin(): Promise<
     // 이 폰에 적어 둔 "예전 이름표의 참여 기록"은 지워요.
     // 진짜 기록은 데이터베이스에 있고, 기록 탭이 새 계정 것으로 다시 찾아와요.
     await forgetAllParticipantIds();
+    resetFavoriteIds(); // 저장한 장소(❤️)도 새 계정 것으로
   }
   await syncNickname(account);
   return pending === 'switch' ? 'switched' : 'linked';
@@ -210,4 +212,5 @@ export async function logoutKakao(): Promise<void> {
   await forgetAllParticipantIds();
   resetSignIn();
   await ensureSignedIn();
+  resetFavoriteIds();
 }

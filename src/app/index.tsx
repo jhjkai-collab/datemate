@@ -67,7 +67,7 @@ export default function NicknameScreen() {
       const ok = await loginWithKakao();
       if (!ok || Platform.OS === 'web') return;
       const result = await finishPendingLogin(); // 닉네임도 카카오 닉네임으로 정해 줘요
-      if (result === 'switched') router.replace('/history');
+      if (result === 'switched') router.replace('/my');
       else showAlert('카카오 로그인에 실패했어요', '잠시 후 다시 해 주세요.');
     } catch (error) {
       console.warn('카카오 로그인 실패:', error);

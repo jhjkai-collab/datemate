@@ -1,4 +1,4 @@
-// 하단 탭(홈·기록) 틀 — 웹용이에요.
+// 하단 탭(홈·마이) 틀 — 웹용이에요.
 // 아이폰용 _layout.tsx는 아이폰 기본 탭 바(NativeTabs)를 쓰는데, 웹에서는 그게 화면 위쪽에 떠서 글자를 가려요.
 // 그래서 웹에서는 Expo Router의 "직접 꾸미는 탭"(expo-router/ui)으로 아래쪽에 탭 바를 만들어요.
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
@@ -20,8 +20,8 @@ export default function TabsLayout() {
         <TabTrigger name="home" href="/home" asChild>
           <TabButton label="🏠 홈" />
         </TabTrigger>
-        <TabTrigger name="history" href="/history" asChild>
-          <TabButton label="🕘 기록" />
+        <TabTrigger name="my" href="/my" asChild>
+          <TabButton label="🙂 마이" />
         </TabTrigger>
       </TabList>
     </Tabs>

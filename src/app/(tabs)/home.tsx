@@ -8,9 +8,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { changeNickname } from '@/lib/kakao-login';
-import { askText, showAlert } from '@/utils/dialog';
-import { validateNickname } from '@/utils/nickname';
 import { loadNickname } from '@/utils/storage';
 
 export default function HomeScreen() {
@@ -30,21 +27,6 @@ export default function HomeScreen() {
   // router.replace = 지금 화면을 "바꿔치기"해요. 뒤로 가기로 돌아올 수 없어요. (입장 화면에서 썼던 방식)
   function handleNewMeeting() {
     router.push('/session/new');
-  }
-
-  // "닉네임 바꾸기": 새 닉네임을 묻고, 규칙에 맞으면 내 닉네임을 바꿔요.
-  // 내가 참여한 만남들의 닉네임도 같이 바뀌어요. (lib/kakao-login.ts 의 changeNickname)
-  async function handleChangeNickname() {
-    const input = await askText('새 닉네임 (2~10자, 한글·영문·숫자)', nickname ?? '');
-    if (input === null) return; // 취소
-    const name = input.trim();
-    const check = validateNickname(name);
-    if (!check.ok) {
-      showAlert('닉네임을 바꾸지 못했어요', check.message);
-      return;
-    }
-    await changeNickname(name);
-    setNickname(name);
   }
 
   return (
@@ -68,13 +50,6 @@ export default function HomeScreen() {
             날짜·지역·취향을 정하면 장소를 추천해 드려요.
           </ThemedText>
         </View>
-
-        {/* 아래쪽: 글자처럼 보이는 작은 버튼 */}
-        <Pressable
-          onPress={handleChangeNickname}
-          style={({ pressed }) => [styles.linkButton, pressed && { opacity: 0.5 }]}>
-          <ThemedText type="linkPrimary">닉네임 바꾸기</ThemedText>
-        </Pressable>
       </SafeAreaView>
     </ThemedView>
   );
@@ -96,5 +71,4 @@ const styles = StyleSheet.create({
   },
   mainButtonText: { color: '#ffffff', fontSize: 18, fontWeight: 700 },
   pressed: { opacity: 0.7 },
-  linkButton: { alignSelf: 'center', padding: Spacing.two },
 });

@@ -1,4 +1,4 @@
-// 하단 탭(홈·기록) 틀이에요.
+// 하단 탭(홈·마이) 틀이에요.
 // 폴더 이름의 괄호 (tabs) 는 "묶음"이라는 뜻이라 주소에는 나타나지 않아요.
 // 그래서 home.tsx의 주소는 "/(tabs)/home"이 아니라 그냥 "/home"이에요.
 // NativeTabs는 아이폰의 진짜 기본 탭 바를 그대로 쓰는 Expo Router 기능이에요.
@@ -25,10 +25,10 @@ export default function TabsLayout() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="history">
-        <NativeTabs.Trigger.Label>기록</NativeTabs.Trigger.Label>
-        {/* sf = 아이폰에 기본으로 들어 있는 아이콘(SF Symbols)의 이름이에요. "clock"은 시계 모양 */}
-        <NativeTabs.Trigger.Icon sf="clock" />
+      <NativeTabs.Trigger name="my">
+        <NativeTabs.Trigger.Label>마이</NativeTabs.Trigger.Label>
+        {/* sf = 아이폰에 기본으로 들어 있는 아이콘(SF Symbols)의 이름이에요. "person"은 사람 모양 */}
+        <NativeTabs.Trigger.Icon sf="person" />
       </NativeTabs.Trigger>
     </NativeTabs>
   );
