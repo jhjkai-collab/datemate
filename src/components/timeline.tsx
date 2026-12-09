@@ -2,9 +2,10 @@
 //  - 빈 점: "＋ 일정 넣기"를 누르면 밥/카페/놀거리를 정할 수 있어요.
 //  - 일정 칸: 좌우로 넘기는 장소 카드 + 각자 고른 장소 + 확정
 //  - 일정 사이: 🚶/🚇 이동 시간 (대략)
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   type GestureResponderEvent,
   Pressable,
   StyleSheet,
@@ -529,50 +530,66 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
           </View>
         )}
 
-        {/* 맨 아래 손잡이: 아래로 끌면 길어지고, 위로 끌면 짧아져요 (방장만) */}
-        {canResize && (
-          <ResizeHandle
-            slot={slot}
-            maxSteps={props.maxStepsFor(slot)}
-            onResize={(steps) => props.onResize(slot, steps)}
-          />
-        )}
+        {/* 맨 아래 시간 막대: 일정 길이만큼 길어요. 방장은 손잡이를 끌어서 쭉 늘리고 줄여요 */}
+        <TimeStretch
+          slot={slot}
+          canResize={canResize}
+          maxSteps={canResize ? props.maxStepsFor(slot) : slotSteps(slot)}
+          onResize={(steps) => props.onResize(slot, steps)}
+        />
       </View>
     </View>
   );
 }
 
-// ── 길이 조절 손잡이 ──
-// 손가락(마우스)을 위아래로 끌면 PX_PER_STEP 픽셀마다 30분씩 바뀌어요.
-// 끄는 동안 "~21:30 · 2시간 30분"을 미리 보여 주고, 손을 떼면 저장해요.
-const PX_PER_STEP = 24;
+// ── 시간 막대 + 늘리기 손잡이 ──
+// 스터디 플래너처럼, 일정 길이만큼 세로로 긴 막대를 그려요. (30분마다 PX_PER_STEP 픽셀)
+// 손잡이를 끌면 막대가 손가락을 따라 "쭉" 늘어나거나 줄어들고(스프링 애니메이션),
+// 손을 떼면 그 길이로 저장해요.
+const PX_PER_STEP = 18;
 
-function ResizeHandle({
+function TimeStretch({
   slot,
+  canResize,
   maxSteps,
   onResize,
 }: {
   slot: Slot;
+  canResize: boolean;
   maxSteps: number;
   onResize: (steps: number) => void;
 }) {
   const theme = useTheme();
-  const start = slotSteps(slot); // 끌기 시작할 때의 길이
+  const start = slotSteps(slot); // 지금 저장된 길이 (30분 칸 수)
   const [preview, setPreview] = useState<number | null>(null); // 끄는 중인 길이 (안 끌면 null)
-  const [originY, setOriginY] = useState(0); // 끌기 시작한 손가락 높이
+  // 끌기 시작한 손가락 높이. 화면을 다시 그릴 필요가 없는 값이라 ref에 넣어요 (바로 읽을 수 있어요)
+  const originY = useRef(0);
+  const steps = preview ?? start; // 화면에 보여 줄 길이
+  const dragging = preview !== null;
 
-  // 손가락이 움직인 거리(dy) → 새 길이. 1칸(30분) ~ maxSteps 사이로 제한해요.
+  // 막대 높이를 애니메이션 값으로 들고 있어요. 길이가 바뀌면 스프링처럼 통통 튀며 따라가요.
+  const [height] = useState(() => new Animated.Value(start * PX_PER_STEP));
+  useEffect(() => {
+    Animated.spring(height, {
+      toValue: steps * PX_PER_STEP,
+      friction: 7, // 작을수록 더 출렁여요
+      tension: 140, // 클수록 더 빨리 따라와요
+      useNativeDriver: false, // 높이(height)는 네이티브 애니메이션이 안 돼서 false
+    }).start();
+  }, [height, steps]);
+
+  // 손가락이 움직인 거리 → 새 길이. 1칸(30분) ~ maxSteps 사이로 제한해요.
   const stepsFor = (pageY: number) =>
-    Math.max(1, Math.min(maxSteps, start + Math.round((pageY - originY) / PX_PER_STEP)));
+    Math.max(1, Math.min(maxSteps, start + Math.round((pageY - originY.current) / PX_PER_STEP)));
 
-  // 리액트 네이티브의 "터치 담당자(responder)" 기능: 이 손잡이가 터치를 맡겠다고 손을 들면,
+  // 리액트 네이티브의 "터치 담당자(responder)" 기능: 손잡이가 터치를 맡겠다고 손을 들면,
   // 손가락이 움직일 때마다 onResponderMove가 불려요. 화면 스크롤에 터치를 뺏기지 않게 막아 둬요.
   const touch = {
     onStartShouldSetResponder: () => true,
     onMoveShouldSetResponderCapture: () => true,
     onResponderTerminationRequest: () => false,
     onResponderGrant: (e: GestureResponderEvent) => {
-      setOriginY(e.nativeEvent.pageY);
+      originY.current = e.nativeEvent.pageY;
       setPreview(start);
     },
     onResponderMove: (e: GestureResponderEvent) => setPreview(stepsFor(e.nativeEvent.pageY)),
@@ -583,26 +600,52 @@ function ResizeHandle({
     onResponderTerminate: () => setPreview(null),
   };
 
-  const dragging = preview !== null;
+  // 정각마다 얇은 눈금 (플래너의 한 줄 = 1시간)
+  const hourLines = Array.from(
+    { length: Math.floor((steps - 1) / STEPS_PER_HOUR) },
+    (_, k) => k + 1,
+  );
+
   return (
-    <View
-      {...touch}
-      accessibilityLabel="끌어서 일정 길이 바꾸기"
-      style={[styles.handle, dragging && { backgroundColor: theme.accentSoft }]}>
-      <View
+    <View style={styles.stretch}>
+      <Animated.View
         style={[
-          styles.grip,
-          { backgroundColor: dragging ? theme.accent : theme.backgroundSelected },
-        ]}
-      />
-      <ThemedText
-        type="small"
-        style={dragging ? { color: theme.accent, fontWeight: 700 } : undefined}
-        themeColor={dragging ? undefined : 'textSecondary'}>
-        {dragging
-          ? `~${formatClock(pointTime(slot.startAt, preview))} · ${formatDuration(preview)}`
-          : '↕ 끌어서 시간 조절'}
-      </ThemedText>
+          styles.bar,
+          { height, backgroundColor: theme.accentSoft },
+          dragging && { borderColor: theme.accent },
+        ]}>
+        {hourLines.map((k) => (
+          <View
+            key={k}
+            style={[
+              styles.hourLine,
+              { top: k * STEPS_PER_HOUR * PX_PER_STEP, backgroundColor: theme.background },
+            ]}
+          />
+        ))}
+        <ThemedText
+          type="small"
+          numberOfLines={1}
+          style={[styles.barLabel, { color: theme.accent }, dragging && { fontWeight: 700 }]}>
+          ~{formatClock(pointTime(slot.startAt, steps))} · {formatDuration(steps)}
+        </ThemedText>
+      </Animated.View>
+
+      {canResize && (
+        <View {...touch} accessibilityLabel="끌어서 일정 길이 바꾸기" style={styles.handle}>
+          <View
+            style={[
+              styles.grip,
+              { backgroundColor: dragging ? theme.accent : theme.backgroundSelected },
+            ]}
+          />
+          {!dragging && (
+            <ThemedText type="small" themeColor="textSecondary">
+              ↕ 끌어서 시간 조절
+            </ThemedText>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -676,11 +719,21 @@ const styles = StyleSheet.create({
   walkText: { fontSize: 11, lineHeight: 14, color: GREEN },
   slotBody: { gap: Spacing.one, paddingBottom: Spacing.two },
   slotCompact: { paddingBottom: 0, gap: Spacing.half },
+  stretch: { marginTop: Spacing.one },
+  bar: {
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    overflow: 'hidden',
+    justifyContent: 'flex-end', // 글자는 막대 맨 아래(끝나는 쪽)에
+    minHeight: PX_PER_STEP,
+  },
+  hourLine: { position: 'absolute', left: 0, right: 0, height: 1.5 },
+  barLabel: { paddingHorizontal: Spacing.two, lineHeight: PX_PER_STEP, fontSize: 12 },
   handle: {
     alignItems: 'center',
     gap: 2,
     paddingVertical: Spacing.one,
-    borderRadius: 12,
     cursor: 'ns-resize', // 웹: 마우스를 올리면 위아래 화살표
     userSelect: 'none', // 웹: 끌 때 글자가 선택되지 않게
   },
