@@ -14,8 +14,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
 } from 'react-native';
@@ -81,6 +83,9 @@ export default function SessionScreen() {
   const [extending, setExtending] = useState(false); // 시간을 늘리는 중인지
   // useRef: 화면을 다시 그리지 않고 값만 기억하는 상자. "지금 저장 중인지" 표시에 써요.
   const busy = useRef(false);
+  // 웹에서 "밑으로 끌기"를 계산할 때 쓰는 상자들
+  const scrollRef = useRef<ScrollViewInstance>(null); // 스크롤 화면 자체
+  const touchStartY = useRef<number | null>(null); // 맨 아래에서 손가락을 댄 높이 (아니면 null)
 
   // 만남 + 참여자 + 일정 칸 + 각자 고른 장소를 불러와요.
   const loadAll = useCallback(async () => {
@@ -242,6 +247,13 @@ export default function SessionScreen() {
     saveAndReload(() => setCompleted(id, done), done ? '완료하지 못했어요' : '바꾸지 못했어요');
   }
 
+  // (웹) 지금 스크롤이 맨 아래인지. getScrollableNode(): 웹에서 진짜 스크롤 상자(div)를 꺼내요.
+  function isAtBottom(): boolean {
+    const node = scrollRef.current?.getScrollableNode() as HTMLElement | undefined;
+    if (!node) return false;
+    return node.scrollTop + node.clientHeight >= node.scrollHeight - 4;
+  }
+
   // 시간 4시간 늘리기: 잠깐 빙글빙글 돈 뒤 늘려요 (당기기 또는 동그라미 누르기)
   function extendHours() {
     if (completed || extending) return;
@@ -326,7 +338,25 @@ export default function SessionScreen() {
           if (pull >= 1) extendHours();
         }}
         scrollEventThrottle={32} // 0.03초마다 확인 (동그라미가 부드럽게 차오르게)
-      >
+        ref={scrollRef}
+        // ── 웹 전용 "밑으로 끌기" ──
+        // 웹은 화면 끝에서 고무줄처럼 더 내려가지 않아서 onScroll로는 못 재요.
+        // 대신 맨 아래에서 손가락을 위로 민 거리(= 화면을 밑으로 끈 거리)를 직접 재요.
+        onTouchStart={(event) => {
+          if (Platform.OS !== 'web' || completed || extending) return;
+          touchStartY.current = isAtBottom() ? event.nativeEvent.pageY : null;
+        }}
+        onTouchMove={(event) => {
+          if (touchStartY.current === null) return;
+          const dragged = touchStartY.current - event.nativeEvent.pageY; // 위로 민 거리
+          setPull(Math.max(0, Math.min(1, dragged / PULL_DISTANCE)));
+        }}
+        onTouchEnd={() => {
+          if (touchStartY.current === null) return;
+          touchStartY.current = null;
+          if (pull >= 1) extendHours();
+          else setPull(0); // 덜 끌었거나 다시 내렸으면 취소
+        }}>
         {/* 만남 제목. 만든 사람은 눌러서 바꿀 수 있어요 */}
         <Pressable
           disabled={!isHost}

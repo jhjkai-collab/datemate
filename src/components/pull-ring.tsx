@@ -54,7 +54,7 @@ export function PullRing({ progress, loading, hours, onPress }: Props) {
           : progress >= 1
             ? `놓으면 ${hours}시간 늘어나요`
             : Platform.OS === 'web'
-              ? `눌러서 ${hours}시간 늘리기`
+              ? `밑으로 끌거나 눌러서 ${hours}시간 늘리기`
               : `더 당기면 ${hours}시간 늘어나요`}
       </ThemedText>
     </Pressable>
