@@ -17,10 +17,11 @@ import { searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl } from '@/utils/map-links';
 import type { Participant } from '@/utils/participants';
 import { summarize } from '@/utils/plan';
-import { estimateTravel, formatTravel } from '@/utils/travel';
+import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
 import { formatClock, pointCount, pointIndex, pointTime } from '@/utils/timeline';
 
 const BLUE = '#208AEF';
+const GREEN = '#2DB84C'; // 도보 이동 구간 점선 색
 
 // 같은 검색을 여러 번 하지 않게, 검색 결과를 잠깐 기억해 두는 곳 (앱을 끄면 사라져요)
 // Map: "이름표 → 값" 모음. 이름표는 "지역|취향들" 이에요.
@@ -64,10 +65,25 @@ export function Timeline(props: TimelineProps) {
     return mine?.place.coords ?? null;
   }
 
+  // 일정 사이 이동 시간을 먼저 계산해 둬요. (두 곳 위치를 다 알 때만) 이름표 = 도착하는 칸 id
+  const items = layoutRows(meetAt, slots, count);
+  const travels: Record<string, TravelEstimate> = {};
+  for (const item of items) {
+    if (item.type !== 'travel') continue;
+    const from = locationOf(item.from);
+    const to = locationOf(item.to);
+    if (from && to) travels[item.to.id] = estimateTravel(from, to);
+  }
+  // 이 칸 다음 이동이 도보인지 (그럼 칸 아래 점선도 초록색)
+  const walkAfter = (slot: Slot) => {
+    const next = items.find((it) => it.type === 'travel' && it.from.id === slot.id);
+    return next?.type === 'travel' && travels[next.to.id]?.mode === 'walk';
+  };
+
   // 위에서 아래로 줄(row)을 하나씩 그려요. 순서 계산은 아래 layoutRows 함수가 해요.
   return (
     <View>
-      {layoutRows(meetAt, slots, count).map((item) => {
+      {items.map((item) => {
         if (item.type === 'empty') {
           return (
             <EmptyPoint
@@ -80,13 +96,18 @@ export function Timeline(props: TimelineProps) {
           );
         }
         if (item.type === 'travel') {
-          // 앞 일정과 이 일정 사이의 이동 시간 (두 곳 위치를 다 알 때만)
-          const from = locationOf(item.from);
-          const to = locationOf(item.to);
-          if (!from || !to) return null;
-          return <TravelRow key={`t${item.to.id}`} text={formatTravel(estimateTravel(from, to))} />;
+          const travel = travels[item.to.id];
+          if (!travel) return null;
+          return <TravelRow key={`t${item.to.id}`} travel={travel} />;
         }
-        return <SlotBlock key={item.slot.id} slot={item.slot} {...props} />;
+        return (
+          <SlotBlock
+            key={item.slot.id}
+            slot={item.slot}
+            walkAfter={walkAfter(item.slot)}
+            {...props}
+          />
+        );
       })}
     </View>
   );
@@ -120,7 +141,8 @@ function layoutRows(meetAt: Date, slots: Slot[], count: number): RowItem[] {
 
 // ── 왼쪽 점선 기둥 ──
 // 작은 막대를 여러 개 세로로 쌓아서 점선처럼 보이게 해요. 넘치는 건 overflow: hidden으로 잘라요.
-function Rail({ dot, filled }: { dot: boolean; filled?: boolean }) {
+// color: 점선 색 (안 주면 회색). 도보 구간은 초록색이에요.
+function Rail({ dot, filled, color }: { dot: boolean; filled?: boolean; color?: string }) {
   const theme = useTheme();
   return (
     <View style={styles.rail}>
@@ -135,7 +157,14 @@ function Rail({ dot, filled }: { dot: boolean; filled?: boolean }) {
       )}
       <View style={styles.dashes}>
         {Array.from({ length: 60 }, (_, k) => (
-          <View key={k} style={[styles.dash, { backgroundColor: theme.textSecondary }]} />
+          <View
+            key={k}
+            style={[
+              styles.dash,
+              { backgroundColor: color ?? theme.textSecondary },
+              color !== undefined && styles.dashStrong,
+            ]}
+          />
         ))}
       </View>
     </View>
@@ -173,13 +202,18 @@ function EmptyPoint({
   );
 }
 
-function TravelRow({ text }: { text: string }) {
+// 일정 사이 이동 시간 줄. 도보는 "사이에 낀" 느낌으로 아주 얇게 + 초록 점선, 대중교통은 회색으로 조금 더 넓게.
+function TravelRow({ travel }: { travel: TravelEstimate }) {
+  const walk = travel.mode === 'walk';
   return (
     <View style={styles.row}>
-      <Rail dot={false} />
-      <View style={[styles.body, styles.travelBody]}>
-        <ThemedText type="small" themeColor="textSecondary">
-          {text}
+      <Rail dot={false} color={walk ? GREEN : undefined} />
+      <View style={[styles.body, walk ? styles.walkBody : styles.travelBody]}>
+        <ThemedText
+          type="small"
+          themeColor="textSecondary"
+          style={walk ? styles.walkText : undefined}>
+          {formatTravel(travel)}
         </ThemedText>
       </View>
     </View>
@@ -187,12 +221,18 @@ function TravelRow({ text }: { text: string }) {
 }
 
 // ── 일정 칸 하나 ──
-function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
+function SlotBlock({
+  slot,
+  walkAfter,
+  ...props
+}: TimelineProps & { slot: Slot; walkAfter: boolean }) {
   const theme = useTheme();
   const { area, tastes, picks, participants, myId, isHost, completed } = props;
   const [places, setPlaces] = useState<'loading' | string | Place[]>('loading');
   // 확정된 칸은 카드 줄을 접어 둬요. "다른 곳 보기"를 누르면 펼쳐져요.
-  const [showCards, setShowCards] = useState(slot.confirmed === null);
+  // "다른 곳 보기"를 눌렀는지. 확정되면 카드 줄은 기본으로 접혀요. (확정 전엔 항상 보여요)
+  const [expanded, setExpanded] = useState(false);
+  const showCards = slot.confirmed === null || expanded;
 
   // 이 칸 종류에 맞는 장소를 찾아요. (밥이면 한식·일식…, 카페면 카페·술집…)
   const searchTastes = tastesForKind(slot.kind, tastes);
@@ -210,6 +250,9 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
       alive = false;
     };
   }, [area, tastesKey]);
+
+  // 확정되고 카드를 접어 둔 상태 = 짧게 보여 주기
+  const compact = slot.confirmed !== null && !showCards;
 
   // 이 칸에서 각자 고른 것
   const slotPicks = picks.filter((p) => p.slotId === slot.id);
@@ -234,8 +277,9 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
   return (
     <View style={styles.row}>
-      <Rail dot filled />
-      <View style={[styles.body, styles.slotBody]}>
+      <Rail dot filled color={walkAfter ? GREEN : undefined} />
+      {/* 확정되고 카드를 접어 둔 칸은 아래 여백을 더 줄여서 촘촘하게 보여요 */}
+      <View style={[styles.body, styles.slotBody, compact && styles.slotCompact]}>
         {/* 제목 줄: 13:00 ~ 15:00 · 🎉 놀거리 [삭제] */}
         <View style={styles.titleRow}>
           <ThemedText type="smallBold" style={styles.flex}>
@@ -283,23 +327,25 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
           </View>
         )}
 
-        {/* 각자 고른 곳: 모든 참여자를 보여 주고, 아직 안 고른 사람은 "고르는 중" */}
-        <View style={[styles.picks, { backgroundColor: theme.backgroundElement }]}>
-          {participants.map((person) => {
-            const pick = slotPicks.find((p) => p.participantId === person.id);
-            return (
-              <ThemedText key={person.id} type="small">
-                <ThemedText type="smallBold">{person.nickname}</ThemedText>
-                {person.id === myId ? ' (나)' : ''}: {pick ? pick.place.name : '고르는 중…'}
-              </ThemedText>
-            );
-          })}
-        </View>
+        {/* 각자 고른 곳: 모든 참여자를 보여 주고, 아직 안 고른 사람은 "고르는 중". 확정 후 접힌 칸에선 숨겨요 */}
+        {!compact && (
+          <View style={[styles.picks, { backgroundColor: theme.backgroundElement }]}>
+            {participants.map((person) => {
+              const pick = slotPicks.find((p) => p.participantId === person.id);
+              return (
+                <ThemedText key={person.id} type="small">
+                  <ThemedText type="smallBold">{person.nickname}</ThemedText>
+                  {person.id === myId ? ' (나)' : ''}: {pick ? pick.place.name : '고르는 중…'}
+                </ThemedText>
+              );
+            })}
+          </View>
+        )}
 
         {/* 좌우로 넘기는 장소 카드 */}
         {slot.confirmed && !showCards ? (
           !completed && (
-            <Pressable onPress={() => setShowCards(true)}>
+            <Pressable onPress={() => setExpanded(true)}>
               <ThemedText type="small" style={styles.add}>
                 다른 곳 보기
               </ThemedText>
@@ -339,6 +385,7 @@ const styles = StyleSheet.create({
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, marginTop: 3 },
   dashes: { flex: 1, overflow: 'hidden', alignItems: 'center', paddingTop: 4, gap: 4 },
   dash: { width: 2, height: 4, opacity: 0.5 },
+  dashStrong: { opacity: 1 }, // 색이 있는 점선(도보)은 진하게
   body: { flex: 1, paddingLeft: Spacing.two },
   emptyBody: {
     flexDirection: 'row',
@@ -346,12 +393,15 @@ const styles = StyleSheet.create({
     minHeight: 24, // 빈 시간 점 사이 간격 (일정을 넣기 전엔 촘촘하게)
     paddingTop: 1,
   },
-  travelBody: { paddingVertical: Spacing.two },
-  slotBody: { gap: Spacing.two, paddingBottom: Spacing.four },
+  travelBody: { paddingVertical: Spacing.one },
+  walkBody: { paddingVertical: 0 }, // 도보는 여백 없이 "사이에 낀" 느낌으로
+  walkText: { fontSize: 11, lineHeight: 14, color: GREEN },
+  slotBody: { gap: Spacing.one, paddingBottom: Spacing.three },
+  slotCompact: { paddingBottom: Spacing.one },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flex: { flex: 1 },
   add: { color: BLUE, fontWeight: 700 },
-  confirmed: { backgroundColor: BLUE, borderRadius: 14, padding: Spacing.three, gap: Spacing.one },
+  confirmed: { backgroundColor: BLUE, borderRadius: 14, padding: Spacing.two, gap: Spacing.half },
   white: { color: '#ffffff', fontWeight: 700 },
   whiteSoft: { color: '#ffffffcc' },
   blue: { color: BLUE, fontWeight: 700 },
