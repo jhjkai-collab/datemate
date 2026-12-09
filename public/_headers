@@ -5,7 +5,7 @@
 #  - X-Content-Type-Options: 파일 종류를 속이는 공격 막기
 #  - Strict-Transport-Security: 항상 https(암호화)로만 접속
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://owuzlizgjuzdynygkzry.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://owuzlizgjuzdynygkzry.supabase.co wss://owuzlizgjuzdynygkzry.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

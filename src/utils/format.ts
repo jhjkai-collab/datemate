@@ -1,19 +1,7 @@
 // 숫자나 날짜를 사람이 읽기 쉬운 글자로 바꿔 주는 함수 모음이에요.
 // 여러 화면에서 똑같이 쓰려고 따로 빼 두었어요. (기록 화면 등에서도 다시 쓸 거예요)
-import { BUDGET_MAX, TASTE_GROUPS } from '@/constants/session-options';
+import { TASTE_GROUPS } from '@/constants/session-options';
 import type { TasteId } from '@/types/session';
-
-// 예산 숫자 → 글자. (35000 → "35,000원", 0 → "0원", 100000 → "10만원 이상")
-export function formatBudget(won: number): string {
-  if (won >= BUDGET_MAX) return '10만원 이상';
-  // 정규식(/.../): 글자 패턴 찾기. 여기서는 뒤에서부터 세 자리마다 쉼표를 넣어요.
-  return `${String(won).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}원`;
-}
-
-// 예산 한도를 문장으로. 끝까지 밀었으면 "10만원 이상", 아니면 "35,000원 까지"
-export function formatBudgetLimit(won: number): string {
-  return won >= BUDGET_MAX ? formatBudget(won) : `${formatBudget(won)} 까지`;
-}
 
 // 고른 취향을 묶음별 글자 줄로. 예: ["🍽️ 밥: 한식, 일식", "🎉 놀거리: 노래방"]
 // filter: 조건에 맞는 것만 남기기, map: 하나씩 바꾸기, join: 목록을 글자 하나로 잇기

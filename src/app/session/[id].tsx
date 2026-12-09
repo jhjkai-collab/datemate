@@ -31,7 +31,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
-import { formatBudgetLimit, formatMeetAt, formatTasteLines, TITLE_MAX } from '@/utils/format';
+import { formatMeetAt, formatTasteLines, TITLE_MAX } from '@/utils/format';
 import { listParticipants, type Participant } from '@/utils/participants';
 import {
   addSlot,
@@ -50,7 +50,15 @@ import { askConfirm, askText, showAlert } from '@/utils/dialog';
 import { shareText } from '@/utils/share-link';
 import { loadParticipantId } from '@/utils/storage';
 import { estimateTravel } from '@/utils/travel';
-import { EXTRA_HOURS, HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
+import {
+  EXTRA_HOURS,
+  formatClock,
+  HOUR_MS,
+  maxHoursFrom,
+  overlaps,
+  pointTime,
+} from '@/utils/timeline';
+import { supabase } from '@/lib/supabase';
 
 const BLUE = '#208AEF';
 const PULL_DISTANCE = 90; // 이만큼(픽셀) 더 당겨야 동그라미가 다 차요
@@ -121,16 +129,48 @@ export default function SessionScreen() {
     })();
   }, [id, loadAll]);
 
-  // 5초마다 자동 새로고침 (이 화면이 보일 때만). 친구가 고른 것이 저절로 보여요.
+  // 실시간 반영: 친구가 고르거나 확정하면 데이터베이스가 "바뀌었어요" 하고 바로 알려 줘요. (Supabase Realtime)
+  // 알림이 오면 0.3초 기다렸다가(여러 개가 한꺼번에 올 수 있어서) 한 번만 새로 불러와요.
+  // 혹시 알림이 끊겨도 괜찮게, 30초마다 한 번씩은 직접 확인도 해요. (예전엔 5초마다 확인했어요)
   useFocusEffect(
     useCallback(() => {
       if (!myId) return;
-      const timer = setInterval(() => {
-        if (busy.current) return; // 저장 중이면 이번엔 건너뛰어요
-        loadAll().catch((error) => console.warn('자동 새로고침 실패:', error));
-      }, 5000);
-      return () => clearInterval(timer); // 화면을 떠나면 타이머를 꺼요
-    }, [myId, loadAll]),
+      let pending: ReturnType<typeof setTimeout> | null = null;
+      const reload = () => {
+        if (pending) clearTimeout(pending);
+        pending = setTimeout(() => {
+          if (busy.current) return; // 저장 중이면 저장이 끝나고 어차피 새로 불러와요
+          loadAll().catch((error) => console.warn('자동 새로고침 실패:', error));
+        }, 300);
+      };
+      // channel: 이 만남 전용 "알림 받는 통로". 보안 규칙 때문에 내가 볼 수 있는 줄의 변화만 와요.
+      const channel = supabase
+        .channel(`session-${id}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'plan_slots', filter: `session_id=eq.${id}` },
+          reload,
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'participants', filter: `session_id=eq.${id}` },
+          reload,
+        )
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${id}` },
+          reload,
+        )
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'slot_picks' }, reload) // 이 표엔 만남 id가 없어서 전부 받아요 (내가 볼 수 있는 것만 와요)
+        .subscribe();
+      const timer = setInterval(reload, 30000);
+      return () => {
+        // 화면을 떠나면 통로와 타이머를 꺼요
+        clearInterval(timer);
+        if (pending) clearTimeout(pending);
+        supabase.removeChannel(channel);
+      };
+    }, [id, myId, loadAll]),
   );
 
   async function handleRefresh() {
@@ -215,6 +255,17 @@ export default function SessionScreen() {
       destructive: true,
     });
     if (ok) saveAndReload(() => deleteSlot(slot.id), '지우지 못했어요');
+  }
+
+  // 확정된 일정을 한 번에 공유: "19:00 농민백암순대 → 20:00 보드게임" 같은 글을 카톡 등으로 보내요.
+  async function handleShareSummary(session: Session) {
+    const lines = slots
+      .filter((slot) => slot.confirmed)
+      .map((slot) => `${formatClock(slot.startAt)} ${slot.confirmed!.name}`);
+    const url = Linking.createURL(`/session/${session.id}`);
+    await shareText(
+      `✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n\n${lines.join('\n')}\n\n${url}`,
+    );
   }
 
   // 카카오맵으로 전체 루트 보기: 확정된 장소들을 시간 순서대로 이어요.
@@ -374,7 +425,6 @@ export default function SessionScreen() {
         <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
           <ThemedText>📅 {formatMeetAt(session.meetAt)}</ThemedText>
           <ThemedText>📍 {session.area}</ThemedText>
-          <ThemedText>💰 1인 {formatBudgetLimit(session.budgetPerPerson)}</ThemedText>
           {formatTasteLines(session.tastes).map((line) => (
             <ThemedText key={line}>{line}</ThemedText>
           ))}
@@ -438,6 +488,15 @@ export default function SessionScreen() {
             onPress={() => handleOpenRoute(routePoints)}
             style={({ pressed }) => [styles.outlineButton, pressed && { opacity: 0.7 }]}>
             <ThemedText style={styles.blueText}>🗺️ 카카오맵으로 전체 루트 보기</ThemedText>
+          </Pressable>
+        )}
+
+        {/* 확정된 일정이 하나라도 있으면: 일정 한 번에 공유하기 */}
+        {slots.some((slot) => slot.confirmed) && (
+          <Pressable
+            onPress={() => handleShareSummary(session)}
+            style={({ pressed }) => [styles.outlineButton, pressed && { opacity: 0.7 }]}>
+            <ThemedText style={styles.blueText}>📋 확정 일정 공유하기</ThemedText>
           </Pressable>
         )}
 

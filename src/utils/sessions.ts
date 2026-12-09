@@ -14,7 +14,6 @@ type SessionRow = {
   title?: string | null; // 만남 제목 (007 명령문 전엔 없을 수 있어요)
   meet_at: string;
   area: string;
-  budget_per_person: number;
   tastes: TasteId[];
   // 일정 완료 시각. 완료 전이면 null (004 명령문을 실행하기 전엔 칸이 아예 없을 수도 있어서 ?:)
   completed_at?: string | null;
@@ -39,7 +38,6 @@ function fromRow(row: SessionRow): Session {
     title: row.title || autoTitle(new Date(row.meet_at), row.area),
     meetAt: new Date(row.meet_at),
     area: row.area,
-    budgetPerPerson: row.budget_per_person,
     tastes: row.tastes,
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
   };
@@ -57,7 +55,6 @@ export async function createSession(draft: SessionDraft, hostNickname: string): 
       title: draft.title.trim() || null, // 빈 제목은 저장하지 않아요 (자동 제목을 쓰게)
       meet_at: draft.meetAt.toISOString(), // Date → "2026-12-08T10:00:00.000Z" 같은 글자
       area: draft.area,
-      budget_per_person: draft.budgetPerPerson,
       tastes: draft.tastes,
     })
     .select() // 넣은 줄을 다시 돌려 달라고 해요 (자동으로 만들어진 id를 알기 위해)
@@ -100,10 +97,7 @@ export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
 
 // 초대 미리보기: 아직 참여하지 않은 사람도 링크(만남 id)만 알면 볼 수 있는 정보예요.
 // 보안 규칙상 참여 전에는 만남 표를 직접 못 읽어서, 데이터베이스 함수(get_invite)로 꼭 필요한 것만 받아요.
-export type Invite = Pick<
-  Session,
-  'title' | 'hostNickname' | 'area' | 'meetAt' | 'budgetPerPerson' | 'tastes'
->;
+export type Invite = Pick<Session, 'title' | 'hostNickname' | 'area' | 'meetAt' | 'tastes'>;
 
 export async function getInvite(id: string): Promise<Invite | null> {
   await ensureSignedIn();
@@ -116,7 +110,6 @@ export async function getInvite(id: string): Promise<Invite | null> {
     hostNickname: row.host_nickname,
     area: row.area,
     meetAt: new Date(row.meet_at),
-    budgetPerPerson: row.budget_per_person,
     tastes: row.tastes,
   };
 }

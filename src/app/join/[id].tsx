@@ -18,7 +18,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatBudgetLimit, formatMeetAt, formatTasteLines } from '@/utils/format';
+import { formatMeetAt, formatTasteLines } from '@/utils/format';
 import { NICKNAME_MAX_LENGTH, validateNickname } from '@/utils/nickname';
 import { isJoined, joinSession, NicknameTakenError } from '@/utils/participants';
 import { getInvite, type Invite } from '@/utils/sessions';
@@ -117,7 +117,6 @@ export default function JoinScreen() {
           <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
             <ThemedText>📅 {formatMeetAt(session.meetAt)}</ThemedText>
             <ThemedText>📍 {session.area}</ThemedText>
-            <ThemedText>💰 1인 {formatBudgetLimit(session.budgetPerPerson)}</ThemedText>
             {formatTasteLines(session.tastes).map((line) => (
               <ThemedText key={line}>{line}</ThemedText>
             ))}

@@ -29,6 +29,5 @@ export type SessionDraft = {
   title: string; // 만남 제목 (비워 두면 날짜·지역으로 자동 제목)
   meetAt: Date; // 만나는 날짜·시간
   area: string; // 지역 (예: "강남역")
-  budgetPerPerson: number; // 1인 예산 (원). 0 ~ 100000 사이 숫자
   tastes: TasteId[]; // 고른 취향 전부 (밥·카페·놀거리 섞여 있어도 돼요). TasteId[] 는 "TasteId 여러 개를 담은 목록"
 };

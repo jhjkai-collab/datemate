@@ -1,29 +1,21 @@
 // ⭐ 새 만남 만들기 화면 (3·4번 기능)
 // 파일 위치가 src/app/session/new.tsx 라서 이 화면의 주소는 "/session/new"예요.
-// 날짜·시간, 지역, 예산(1인 기준), 취향을 입력받고, "다음"을 누르면 Supabase에 저장해요.
+// 제목, 날짜·시간, 지역, 취향을 입력받고, "다음"을 누르면 Supabase에 저장해요.
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
-import { BudgetSlider } from '@/components/budget-slider';
 import { Chip } from '@/components/chip';
 import { DateTimeField } from '@/components/date-time-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import {
-  AREA_MIN_LENGTH,
-  BUDGET_DEFAULT,
-  BUDGET_MAX,
-  BUDGET_MIN,
-  BUDGET_STEP,
-  TASTE_GROUPS,
-} from '@/constants/session-options';
+import { AREA_MIN_LENGTH, TASTE_GROUPS } from '@/constants/session-options';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { showAlert } from '@/utils/dialog';
-import { autoTitle, formatBudget, TITLE_MAX } from '@/utils/format';
+import { autoTitle, TITLE_MAX } from '@/utils/format';
 import { createSession } from '@/utils/sessions';
 import { loadNickname } from '@/utils/storage';
 
@@ -44,7 +36,6 @@ export default function NewSessionScreen() {
   const [meetAt, setMeetAt] = useState<Date>(defaultMeetAt);
   const [title, setTitle] = useState(''); // 만남 제목 (선택)
   const [area, setArea] = useState('');
-  const [budget, setBudget] = useState<number>(BUDGET_DEFAULT); // 1인 예산 (원)
   const [tastes, setTastes] = useState<TasteId[]>([]); // 처음엔 빈 목록
   const [isSaving, setIsSaving] = useState(false); // 저장하는 중인지
 
@@ -58,11 +49,6 @@ export default function NewSessionScreen() {
   const isAreaOk = trimmedArea.length >= AREA_MIN_LENGTH;
   // 예산은 막대가 항상 어딘가를 가리키고 있어서 따로 검사하지 않아요.
   const canSubmit = isAreaOk && tastes.length > 0;
-
-  // 슬라이더를 끌 때마다 불려요. Math.round로 5천원 단위에 딱 맞춰요. (가끔 34999.99처럼 올 수 있어서)
-  function handleBudgetChange(value: number) {
-    setBudget(Math.round(value / BUDGET_STEP) * BUDGET_STEP);
-  }
 
   // "다음"을 누르면: Supabase에 저장 → 성공하면 저장된 만남 화면으로 이동
   async function handleSubmit() {
@@ -79,7 +65,6 @@ export default function NewSessionScreen() {
       title,
       meetAt,
       area: trimmedArea,
-      budgetPerPerson: budget,
       tastes,
     };
 
@@ -97,7 +82,10 @@ export default function NewSessionScreen() {
         __DEV__ && error instanceof Object && 'message' in error
           ? `\n\n(${String(error.message)})`
           : '';
-      showAlert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
+      // 횟수 제한에 걸린 경우엔 데이터베이스가 보낸 안내 글을 그대로 보여 줘요
+      const message = error instanceof Object && 'message' in error ? String(error.message) : '';
+      if (message.includes('너무 많이')) showAlert('잠깐만요!', message);
+      else showAlert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
       setIsSaving(false);
     }
   }
@@ -146,34 +134,7 @@ export default function NewSessionScreen() {
           />
         </View>
 
-        {/* 3. 예산: 드래그 막대(슬라이더)로 0원 ~ 10만원 */}
-        <View style={styles.section}>
-          <View style={styles.row}>
-            <ThemedText type="smallBold">1인 예산은요?</ThemedText>
-            {/* 지금 고른 금액을 크게 보여 줘요 */}
-            <ThemedText type="smallBold" style={styles.budgetValue}>
-              {formatBudget(budget)}
-            </ThemedText>
-          </View>
-          <BudgetSlider
-            value={budget}
-            min={BUDGET_MIN}
-            max={BUDGET_MAX}
-            step={BUDGET_STEP}
-            onChange={handleBudgetChange}
-          />
-          {/* 막대 양 끝 안내 글자 */}
-          <View style={styles.row}>
-            <ThemedText type="small" themeColor="textSecondary">
-              0원
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              10만원+
-            </ThemedText>
-          </View>
-        </View>
-
-        {/* 4. 취향: 밥·카페·놀거리 묶음마다 여러 개 고를 수 있고, 안 고르는 묶음이 있어도 돼요 */}
+        {/* 3. 취향: 밥·카페·놀거리 묶음마다 여러 개 고를 수 있고, 안 고르는 묶음이 있어도 돼요 */}
         <View style={styles.section}>
           <ThemedText type="smallBold">뭐 할까요? (여러 개 가능)</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
@@ -227,7 +188,6 @@ const styles = StyleSheet.create({
   group: { gap: Spacing.one, marginTop: Spacing.one },
   // 왼쪽 글자와 오른쪽 글자를 양 끝으로 벌려 놓는 줄
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  budgetValue: { color: '#208AEF', fontSize: 16 },
   input: {
     height: 52,
     borderRadius: 12,
