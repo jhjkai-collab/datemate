@@ -28,13 +28,13 @@ end $$;
 revoke all on public.sessions, public.participants, public.plan_slots, public.slot_picks
   from anon, authenticated;
 -- votes(예전 👍👎 표)는 이제 안 써요. 표가 있으면 아무도 못 쓰게 잠가요.
-do $
+do $$
 begin
   if to_regclass('public.votes') is not null then
     revoke all on public.votes from anon, authenticated;
     alter table public.votes enable row level security;
   end if;
-end $;
+end $$;
 
 -- ─────────────────────────────────────────
 -- 1) 이름표 칸 추가: 누가 만들었는지 / 누가 참여했는지
