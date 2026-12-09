@@ -187,17 +187,18 @@ export default function SessionScreen() {
 
   // 확정 / 변경 / 취소 (만든 사람만). place가 null이면 취소예요.
   function handleConfirm(slot: Slot, place: PlaceSummary | null) {
-    const title = place
-      ? slot.confirmed
-        ? '이 장소로 바꿀까요?'
-        : '이 장소로 확정할까요?'
-      : '확정을 취소할까요?';
-    Alert.alert(title, place ? `${place.name}\n${place.address}` : slot.confirmed?.name, [
+    // 확정·변경은 묻지 않고 바로 저장해요.
+    if (place) {
+      saveAndReload(() => confirmSlot(slot.id, place), '저장하지 못했어요');
+      return;
+    }
+    // 확정 취소만 한 번 물어봐요. (실수로 눌러서 지워지지 않게)
+    Alert.alert('확정을 취소할까요?', slot.confirmed?.name, [
       { text: '아니요', style: 'cancel' },
       {
-        text: place ? '확정' : '확정 취소',
-        style: place ? 'default' : 'destructive',
-        onPress: () => saveAndReload(() => confirmSlot(slot.id, place), '저장하지 못했어요'),
+        text: '확정 취소',
+        style: 'destructive',
+        onPress: () => saveAndReload(() => confirmSlot(slot.id, null), '저장하지 못했어요'),
       },
     ]);
   }
