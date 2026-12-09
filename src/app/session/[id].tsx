@@ -242,6 +242,17 @@ export default function SessionScreen() {
     saveAndReload(() => setCompleted(id, done), done ? '완료하지 못했어요' : '바꾸지 못했어요');
   }
 
+  // 시간 4시간 늘리기: 잠깐 빙글빙글 돈 뒤 늘려요 (당기기 또는 동그라미 누르기)
+  function extendHours() {
+    if (completed || extending) return;
+    setExtending(true);
+    setTimeout(() => {
+      setExtraHours((h) => Math.min(h + EXTRA_HOURS, 24 * 3)); // 최대 3일치까지
+      setExtending(false);
+      setPull(0);
+    }, 600);
+  }
+
   // "친구 초대하기": 참여 화면 링크를 만들어서 아이폰 공유 창을 띄워요.
   async function handleInvite(session: Session) {
     const url = Linking.createURL(`/join/${session.id}`);
@@ -296,7 +307,8 @@ export default function SessionScreen() {
           // 끝까지 내렸을 때의 위치(maxOffset)보다 더 내려간 만큼. (내용이 화면보다 짧으면 maxOffset = 0)
           const maxOffset = Math.max(
             0,
-            contentSize.height + contentInset.bottom - layoutMeasurement.height,
+            // contentInset은 아이폰에만 있어요. 웹에는 없어서 ?? 0 으로 대신해요.
+            contentSize.height + (contentInset?.bottom ?? 0) - layoutMeasurement.height,
           );
           const over = contentOffset.y - maxOffset;
           // 0~1 사이로 맞춰요. 다시 올리면 over가 줄어서 자동으로 취소돼요.
@@ -304,13 +316,7 @@ export default function SessionScreen() {
         }}
         onScrollEndDrag={() => {
           // 손을 뗐을 때 동그라미가 다 차 있으면 → 잠깐 빙글빙글 돈 뒤 4시간 늘려요
-          if (completed || extending || pull < 1) return;
-          setExtending(true);
-          setTimeout(() => {
-            setExtraHours((h) => Math.min(h + EXTRA_HOURS, 24 * 3)); // 최대 3일치까지
-            setExtending(false);
-            setPull(0);
-          }, 600);
+          if (pull >= 1) extendHours();
         }}
         scrollEventThrottle={32} // 0.03초마다 확인 (동그라미가 부드럽게 차오르게)
       >
@@ -402,7 +408,8 @@ export default function SessionScreen() {
         )}
         {/* 맨 아래: 더 당기면 시간이 늘어나는 동그라미 (완료 전에만) */}
         {!completed && !planError && (
-          <PullRing progress={pull} loading={extending} hours={EXTRA_HOURS} />
+          // 웹은 화면 끝에서 더 당겨지지 않아서, 동그라미를 눌러도 늘어나게 했어요.
+          <PullRing progress={pull} loading={extending} hours={EXTRA_HOURS} onPress={extendHours} />
         )}
       </ScrollView>
 

@@ -1,7 +1,7 @@
 // 맨 아래에서 더 당길 때 보이는 동그라미 로딩 표시예요.
 // 점 12개를 동그랗게 놓고, 당긴 만큼(progress 0~1) 점이 하나씩 파랗게 켜져요.
 // 다 차서 손을 떼면(loading) 빙글빙글 도는 표시로 바뀌어요.
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -15,14 +15,15 @@ type Props = {
   progress: number; // 0 = 안 당김, 1 = 다 당김
   loading: boolean; // 다 당기고 손을 떼서 늘리는 중
   hours: number; // 한 번에 늘어나는 시간
+  onPress?: () => void; // 동그라미를 눌러도 늘어나게 (웹은 더 당기기가 안 돼서)
 };
 
-export function PullRing({ progress, loading, hours }: Props) {
+export function PullRing({ progress, loading, hours, onPress }: Props) {
   const theme = useTheme();
   const lit = Math.round(progress * DOTS); // 켜진 점 개수
 
   return (
-    <View style={styles.wrap}>
+    <Pressable onPress={onPress} disabled={loading} style={styles.wrap}>
       <View style={styles.ring}>
         {loading ? (
           <ActivityIndicator color={BLUE} />
@@ -52,9 +53,11 @@ export function PullRing({ progress, loading, hours }: Props) {
           ? '시간을 늘리는 중…'
           : progress >= 1
             ? `놓으면 ${hours}시간 늘어나요`
-            : `더 당기면 ${hours}시간 늘어나요`}
+            : Platform.OS === 'web'
+              ? `눌러서 ${hours}시간 늘리기`
+              : `더 당기면 ${hours}시간 늘어나요`}
       </ThemedText>
-    </View>
+    </Pressable>
   );
 }
 
