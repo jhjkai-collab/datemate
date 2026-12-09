@@ -1,0 +1,190 @@
+// 타임라인 일정(칸)과 각자 고른 장소를 Supabase에 저장하고 불러오는 함수들이에요.
+import { supabase } from '@/lib/supabase';
+import type { Coords, Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
+import type { Place } from '@/types/place';
+import { loadParticipantId } from '@/utils/storage';
+
+// ── 데이터베이스 모양 → 앱 모양 ──
+type SlotRow = {
+  id: string;
+  session_id: string;
+  start_at: string;
+  end_at: string;
+  kind: SlotKind;
+  confirmed_place_id: string | null;
+  confirmed_place_name: string | null;
+  confirmed_place_address: string | null;
+  confirmed_place_url: string | null;
+  confirmed_x: number | null;
+  confirmed_y: number | null;
+};
+
+type PickRow = {
+  slot_id: string;
+  participant_id: string;
+  place_id: string;
+  place_name: string;
+  place_address: string;
+  place_url: string;
+  x: number | null;
+  y: number | null;
+};
+
+// x, y가 둘 다 있을 때만 좌표로 만들어요.
+function toCoords(x: number | null, y: number | null): Coords | null {
+  return x !== null && y !== null ? { x, y } : null;
+}
+
+function slotFromRow(row: SlotRow): Slot {
+  return {
+    id: row.id,
+    startAt: new Date(row.start_at),
+    endAt: new Date(row.end_at),
+    kind: row.kind,
+    confirmed:
+      row.confirmed_place_id && row.confirmed_place_name
+        ? {
+            id: row.confirmed_place_id,
+            name: row.confirmed_place_name,
+            address: row.confirmed_place_address ?? '',
+            url: row.confirmed_place_url ?? '',
+            coords: toCoords(row.confirmed_x, row.confirmed_y),
+          }
+        : null,
+  };
+}
+
+function pickFromRow(row: PickRow): Pick {
+  return {
+    slotId: row.slot_id,
+    participantId: row.participant_id,
+    place: {
+      id: row.place_id,
+      name: row.place_name,
+      address: row.place_address,
+      url: row.place_url,
+      coords: toCoords(row.x, row.y),
+    },
+  };
+}
+
+// 카카오 장소(Place) → 저장용 요약(PlaceSummary)
+export function summarize(place: Place): PlaceSummary {
+  return {
+    id: place.id,
+    name: place.name,
+    address: place.address,
+    url: place.kakaoUrl,
+    coords: place.coords,
+  };
+}
+
+// ── 일정 칸 ──
+
+// 이 만남의 일정 칸을 시간 순서대로 불러와요.
+export async function listSlots(sessionId: string): Promise<Slot[]> {
+  const { data, error } = await supabase
+    .from('plan_slots')
+    .select('*')
+    .eq('session_id', sessionId)
+    .order('start_at');
+  if (error) throw error;
+  return (data as SlotRow[]).map(slotFromRow);
+}
+
+// 여러 만남의 일정 칸을 한 번에 (기록 탭). 결과: { 만남id: [칸, 칸, ...] }
+export async function listSlotsForSessions(ids: string[]): Promise<Record<string, Slot[]>> {
+  const result: Record<string, Slot[]> = {};
+  if (ids.length === 0) return result;
+  const { data, error } = await supabase
+    .from('plan_slots')
+    .select('*')
+    .in('session_id', ids)
+    .order('start_at');
+  if (error) throw error;
+  for (const row of data as SlotRow[]) {
+    // ??= : 아직 목록이 없으면 빈 목록을 만들어 넣어요
+    (result[row.session_id] ??= []).push(slotFromRow(row));
+  }
+  return result;
+}
+
+// 새 일정 칸을 넣어요.
+export async function addSlot(
+  sessionId: string,
+  startAt: Date,
+  endAt: Date,
+  kind: SlotKind,
+): Promise<void> {
+  const { error } = await supabase.from('plan_slots').insert({
+    session_id: sessionId,
+    start_at: startAt.toISOString(),
+    end_at: endAt.toISOString(),
+    kind,
+  });
+  if (error) throw error;
+}
+
+// 일정 칸을 지워요. (그 칸에서 고른 장소들도 같이 지워져요)
+export async function deleteSlot(slotId: string): Promise<void> {
+  const { error } = await supabase.from('plan_slots').delete().eq('id', slotId);
+  if (error) throw error;
+}
+
+// 칸의 장소를 확정해요. place가 null이면 확정을 취소해요.
+export async function confirmSlot(slotId: string, place: PlaceSummary | null): Promise<void> {
+  const { error } = await supabase
+    .from('plan_slots')
+    .update({
+      confirmed_place_id: place?.id ?? null, // ?. : place가 null이면 에러 없이 undefined
+      confirmed_place_name: place?.name ?? null,
+      confirmed_place_address: place?.address ?? null,
+      confirmed_place_url: place?.url ?? null,
+      confirmed_x: place?.coords?.x ?? null,
+      confirmed_y: place?.coords?.y ?? null,
+    })
+    .eq('id', slotId);
+  if (error) throw error;
+}
+
+// ── 각자 고른 장소 ──
+
+// 이 만남의 모든 칸에서 각자 고른 장소들을 불러와요.
+export async function listPicks(slotIds: string[]): Promise<Pick[]> {
+  if (slotIds.length === 0) return [];
+  const { data, error } = await supabase.from('slot_picks').select('*').in('slot_id', slotIds);
+  if (error) throw error;
+  return (data as PickRow[]).map(pickFromRow);
+}
+
+// 내가 이 칸에서 장소를 골라요. 이미 골랐으면 마지막 선택으로 덮어써요.
+export async function pickPlace(sessionId: string, slotId: string, place: PlaceSummary) {
+  const participantId = await loadParticipantId(sessionId);
+  if (!participantId) throw new Error('이 만남에 참여한 기록이 없어요.');
+  const { error } = await supabase.from('slot_picks').upsert(
+    {
+      slot_id: slotId,
+      participant_id: participantId,
+      place_id: place.id,
+      place_name: place.name,
+      place_address: place.address,
+      place_url: place.url,
+      x: place.coords?.x ?? null,
+      y: place.coords?.y ?? null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'slot_id,participant_id' },
+  );
+  if (error) throw error;
+}
+
+// ── 일정 완료 ──
+
+// 일정을 완료해요(done = true). false면 완료를 풀고 다시 편집할 수 있어요.
+export async function setCompleted(sessionId: string, done: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('sessions')
+    .update({ completed_at: done ? new Date().toISOString() : null })
+    .eq('id', sessionId);
+  if (error) throw error;
+}

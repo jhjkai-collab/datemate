@@ -1,6 +1,5 @@
 // 만남(세션)을 Supabase의 sessions 표에 저장하고, 다시 불러오는 함수들이에요.
 import { supabase } from '@/lib/supabase';
-import type { Place } from '@/types/place';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { joinSession } from '@/utils/participants';
 
@@ -14,22 +13,8 @@ type SessionRow = {
   area: string;
   budget_per_person: number;
   tastes: TasteId[];
-  // 9번 기능(최종 확정)에서 추가된 칸. 아직 확정 전이면 null이에요.
-  // ?: 는 "이 칸이 아예 없을 수도 있다"는 뜻 (003 명령문을 실행하기 전에도 앱이 멈추지 않게)
-  confirmed_place_id?: string | null;
-  confirmed_place_name?: string | null;
-  confirmed_place_address?: string | null;
-  confirmed_place_url?: string | null;
-  confirmed_at?: string | null;
-};
-
-// 최종 확정한 장소의 모양 (9번 기능)
-export type ConfirmedPlace = {
-  id: string;
-  name: string;
-  address: string;
-  url: string; // 카카오맵 주소
-  confirmedAt: Date;
+  // 일정 완료 시각. 완료 전이면 null (004 명령문을 실행하기 전엔 칸이 아예 없을 수도 있어서 ?:)
+  completed_at?: string | null;
 };
 
 // 앱 안에서 쓰는 "저장된 만남"의 모양. 입력 내용(SessionDraft)에 id, 닉네임, 만든 시각이 더해져요.
@@ -38,7 +23,7 @@ export type Session = SessionDraft & {
   id: string;
   hostNickname: string;
   createdAt: Date;
-  confirmedPlace: ConfirmedPlace | null; // 아직 안 정했으면 null
+  completedAt: Date | null; // 일정을 완료한 시각 (아직이면 null)
 };
 
 // 데이터베이스 모양(SessionRow) → 앱 모양(Session)으로 바꿔요.
@@ -51,16 +36,7 @@ function fromRow(row: SessionRow): Session {
     area: row.area,
     budgetPerPerson: row.budget_per_person,
     tastes: row.tastes,
-    confirmedPlace:
-      row.confirmed_place_id && row.confirmed_place_name
-        ? {
-            id: row.confirmed_place_id,
-            name: row.confirmed_place_name,
-            address: row.confirmed_place_address ?? '',
-            url: row.confirmed_place_url ?? '',
-            confirmedAt: new Date(row.confirmed_at ?? row.created_at),
-          }
-        : null,
+    completedAt: row.completed_at ? new Date(row.completed_at) : null,
   };
 }
 
@@ -100,21 +76,6 @@ export async function getSession(id: string): Promise<Session | null> {
   return data ? fromRow(data as SessionRow) : null;
 }
 
-// 최종 확정을 취소해요. 확정 칸을 모두 비워서(null) "아직 고르는 중"으로 되돌려요.
-export async function cancelConfirm(sessionId: string): Promise<void> {
-  const { error } = await supabase
-    .from('sessions')
-    .update({
-      confirmed_place_id: null,
-      confirmed_place_name: null,
-      confirmed_place_address: null,
-      confirmed_place_url: null,
-      confirmed_at: null,
-    })
-    .eq('id', sessionId);
-  if (error) throw error;
-}
-
 // 여러 만남을 한 번에 불러와요. 만나는 날짜가 늦은(최근) 것부터. (10번 기록 탭)
 export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
   if (ids.length === 0) return []; // 참여한 만남이 없으면 물어볼 필요도 없어요
@@ -126,23 +87,4 @@ export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
 
   if (error) throw error;
   return (data as SessionRow[]).map(fromRow);
-}
-
-// 장소를 최종 확정해요. (9번 기능) 이미 확정했어도 다른 장소로 바꿀 수 있어요.
-// Pick<Place, ...>: Place 설계도에서 필요한 칸만 골라 쓴다는 뜻
-export async function confirmPlace(
-  sessionId: string,
-  place: Pick<Place, 'id' | 'name' | 'address' | 'kakaoUrl'>,
-): Promise<void> {
-  const { error } = await supabase
-    .from('sessions')
-    .update({
-      confirmed_place_id: place.id,
-      confirmed_place_name: place.name,
-      confirmed_place_address: place.address,
-      confirmed_place_url: place.kakaoUrl,
-      confirmed_at: new Date().toISOString(),
-    })
-    .eq('id', sessionId);
-  if (error) throw error;
 }

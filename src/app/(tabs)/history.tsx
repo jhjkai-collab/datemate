@@ -12,7 +12,10 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatMeetAt } from '@/utils/format';
+import type { Slot } from '@/types/plan';
+import { listSlotsForSessions } from '@/utils/plan';
 import { listSessionsByIds, type Session } from '@/utils/sessions';
+import { formatClock } from '@/utils/timeline';
 import {
   addHistoryRevisit,
   dismissSignupBanner,
@@ -24,6 +27,7 @@ export default function HistoryScreen() {
   const theme = useTheme();
   // 'loading' = 불러오는 중, 'error' = 실패, Session[] = 내 만남 목록
   const [sessions, setSessions] = useState<'loading' | 'error' | Session[]>('loading');
+  const [slotsBySession, setSlotsBySession] = useState<Record<string, Slot[]>>({}); // 만남별 일정 칸
   const [showBanner, setShowBanner] = useState(false);
 
   // useFocusEffect: 이 탭이 "화면에 보일 때마다" 실행돼요.
@@ -34,6 +38,8 @@ export default function HistoryScreen() {
         try {
           const ids = await listJoinedSessionIds();
           setSessions(await listSessionsByIds(ids));
+          // 일정 칸은 못 불러와도(004 명령문 전) 목록은 보이게 해요
+          setSlotsBySession(await listSlotsForSessions(ids).catch(() => ({})));
           setShowBanner(await shouldShowSignupBanner());
         } catch (error) {
           console.warn('기록 불러오기 실패:', error);
@@ -116,11 +122,17 @@ export default function HistoryScreen() {
                   📍 {session.area} · {formatMeetAt(session.meetAt)}
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {session.confirmedPlace
-                    ? `✅ ${session.confirmedPlace.name}`
-                    : '🗳️ 아직 고르는 중'}
+                  {session.completedAt ? '✅ 일정 완료' : '🗳️ 계획 중'}
                   {'  ·  '}만든 사람 {session.hostNickname}
                 </ThemedText>
+                {/* 확정된 일정만 시간순으로 한 줄씩. 예: "12:00 OO식당" */}
+                {(slotsBySession[session.id] ?? [])
+                  .filter((slot) => slot.confirmed)
+                  .map((slot) => (
+                    <ThemedText key={slot.id} type="small">
+                      {formatClock(slot.startAt)} {slot.confirmed?.name}
+                    </ThemedText>
+                  ))}
               </Pressable>
             ))
           )}

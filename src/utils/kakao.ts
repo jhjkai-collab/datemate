@@ -17,6 +17,8 @@ type KakaoDocument = {
   address_name: string;
   road_address_name: string;
   place_url: string;
+  x: string; // 경도 (글자로 와요. 예: "127.0276")
+  y: string; // 위도
 };
 
 // 검색 한 번: "강남역 카페" 같은 검색어로 최대 15개를 가져와요.
@@ -52,6 +54,11 @@ function toPlace(doc: KakaoDocument, tasteId: TasteId): Place {
     phone: doc.phone,
     kakaoUrl: doc.place_url,
     tasteId,
+    // Number(): 글자 → 숫자. 숫자가 아니면(NaN) 좌표 없음(null)으로 둬요.
+    coords:
+      Number.isFinite(Number(doc.x)) && Number.isFinite(Number(doc.y))
+        ? { x: Number(doc.x), y: Number(doc.y) }
+        : null,
   };
 }
 
