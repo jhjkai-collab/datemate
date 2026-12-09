@@ -289,6 +289,8 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
   // 길이를 바꿀 수 있는지: 방장이고, 일정 완료 전일 때
   const canResize = isHost && !completed;
+  // 손잡이를 끄는 중인지 (끄는 동안 칸 테두리를 주인공 색으로)
+  const [stretching, setStretching] = useState(false);
 
   // 확정되고 카드를 접어 둔 상태 = 짧게 보여 주기
   const compact = slot.confirmed !== null && !showCards;
@@ -374,7 +376,15 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
     <View style={styles.row}>
       <Rail dot filled />
       {/* 확정되고 카드를 접어 둔 칸은 아래 여백을 더 줄여서 촘촘하게 보여요 */}
-      <View style={[styles.body, styles.slotBody, compact && styles.slotCompact]}>
+      <View
+        style={[
+          styles.body,
+          styles.slotBody,
+          compact && styles.slotCompact,
+          styles.slotCard,
+          { backgroundColor: theme.backgroundElement },
+          stretching && { borderColor: theme.accent },
+        ]}>
         {/* 제목 줄: 13:00 ~ 15:00 · 🎉 놀거리 [삭제]. 방장은 시간을 눌러서 길이를 바꿀 수 있어요 */}
         <View style={styles.titleRow}>
           <Pressable
@@ -530,10 +540,11 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
           </View>
         )}
 
-        {/* 맨 아래 시간 막대: 일정 길이만큼 길어요. 방장은 손잡이를 끌어서 쭉 늘리고 줄여요 */}
+        {/* 칸 아래쪽: 일정 길이만큼 칸이 길어져요. 방장은 손잡이를 끌어서 칸을 쭉 늘리고 줄여요 */}
         <TimeStretch
           slot={slot}
           canResize={canResize}
+          onDragChange={setStretching}
           maxSteps={canResize ? props.maxStepsFor(slot) : slotSteps(slot)}
           onResize={(steps) => props.onResize(slot, steps)}
         />
@@ -542,9 +553,9 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   );
 }
 
-// ── 시간 막대 + 늘리기 손잡이 ──
-// 스터디 플래너처럼, 일정 길이만큼 세로로 긴 막대를 그려요. (30분마다 PX_PER_STEP 픽셀)
-// 손잡이를 끌면 막대가 손가락을 따라 "쭉" 늘어나거나 줄어들고(스프링 애니메이션),
+// ── 일정 칸 늘리기 ──
+// 일정 칸 아래쪽에 "늘어나는 빈 공간"을 둬서, 길이가 길수록 칸 자체가 길어져요. (30분마다 PX_PER_STEP 픽셀)
+// 손잡이를 끌면 칸이 손가락을 따라 "쭉" 늘어나거나 줄어들고(스프링 애니메이션),
 // 손을 떼면 그 길이로 저장해요.
 const PX_PER_STEP = 18;
 
@@ -553,11 +564,13 @@ function TimeStretch({
   canResize,
   maxSteps,
   onResize,
+  onDragChange,
 }: {
   slot: Slot;
   canResize: boolean;
   maxSteps: number;
   onResize: (steps: number) => void;
+  onDragChange: (dragging: boolean) => void;
 }) {
   const theme = useTheme();
   const start = slotSteps(slot); // 지금 저장된 길이 (30분 칸 수)
@@ -568,10 +581,12 @@ function TimeStretch({
   const dragging = preview !== null;
 
   // 막대 높이를 애니메이션 값으로 들고 있어요. 길이가 바뀌면 스프링처럼 통통 튀며 따라가요.
-  const [height] = useState(() => new Animated.Value(start * PX_PER_STEP));
+  // 1시간(2칸)까지는 기본 크기, 그보다 길면 30분마다 PX_PER_STEP만큼 칸이 더 길어져요.
+  const extra = (n: number) => Math.max(0, n - STEPS_PER_HOUR) * PX_PER_STEP;
+  const [height] = useState(() => new Animated.Value(extra(start)));
   useEffect(() => {
     Animated.spring(height, {
-      toValue: steps * PX_PER_STEP,
+      toValue: extra(steps),
       friction: 7, // 작을수록 더 출렁여요
       tension: 140, // 클수록 더 빨리 따라와요
       useNativeDriver: false, // 높이(height)는 네이티브 애니메이션이 안 돼서 false
@@ -591,45 +606,30 @@ function TimeStretch({
     onResponderGrant: (e: GestureResponderEvent) => {
       originY.current = e.nativeEvent.pageY;
       setPreview(start);
+      onDragChange(true);
     },
     onResponderMove: (e: GestureResponderEvent) => setPreview(stepsFor(e.nativeEvent.pageY)),
     onResponderRelease: (e: GestureResponderEvent) => {
       setPreview(null);
+      onDragChange(false);
       onResize(stepsFor(e.nativeEvent.pageY));
     },
-    onResponderTerminate: () => setPreview(null),
+    onResponderTerminate: () => {
+      setPreview(null);
+      onDragChange(false);
+    },
   };
 
-  // 정각마다 얇은 눈금 (플래너의 한 줄 = 1시간)
-  const hourLines = Array.from(
-    { length: Math.floor((steps - 1) / STEPS_PER_HOUR) },
-    (_, k) => k + 1,
-  );
-
   return (
-    <View style={styles.stretch}>
-      <Animated.View
-        style={[
-          styles.bar,
-          { height, backgroundColor: theme.accentSoft },
-          dragging && { borderColor: theme.accent },
-        ]}>
-        {hourLines.map((k) => (
-          <View
-            key={k}
-            style={[
-              styles.hourLine,
-              { top: k * STEPS_PER_HOUR * PX_PER_STEP, backgroundColor: theme.background },
-            ]}
-          />
-        ))}
-        <ThemedText
-          type="small"
-          numberOfLines={1}
-          style={[styles.barLabel, { color: theme.accent }, dragging && { fontWeight: 700 }]}>
-          ~{formatClock(pointTime(slot.startAt, steps))} · {formatDuration(steps)}
-        </ThemedText>
-      </Animated.View>
+    <View>
+      {/* 늘어나는 빈 공간: 이 높이가 스프링처럼 변하면서 일정 칸 전체가 쭉 늘어나요 */}
+      <Animated.View style={{ height }} />
+      {/* 칸 맨 아래 오른쪽: 끝나는 시각과 길이 */}
+      <ThemedText
+        type="small"
+        style={[styles.endLabel, { color: theme.accent }, dragging && styles.endLabelDragging]}>
+        ~{formatClock(pointTime(slot.startAt, steps))}까지 · {formatDuration(steps)}
+      </ThemedText>
 
       {canResize && (
         <View {...touch} accessibilityLabel="끌어서 일정 길이 바꾸기" style={styles.handle}>
@@ -639,11 +639,6 @@ function TimeStretch({
               { backgroundColor: dragging ? theme.accent : theme.backgroundSelected },
             ]}
           />
-          {!dragging && (
-            <ThemedText type="small" themeColor="textSecondary">
-              ↕ 끌어서 시간 조절
-            </ThemedText>
-          )}
         </View>
       )}
     </View>
@@ -719,21 +714,22 @@ const styles = StyleSheet.create({
   walkText: { fontSize: 11, lineHeight: 14, color: GREEN },
   slotBody: { gap: Spacing.one, paddingBottom: Spacing.two },
   slotCompact: { paddingBottom: 0, gap: Spacing.half },
-  stretch: { marginTop: Spacing.one },
-  bar: {
-    borderRadius: 10,
+  // 일정 칸 = 카드 (배경색은 테마에서)
+  slotCard: {
+    marginLeft: Spacing.two,
+    marginBottom: Spacing.two,
+    padding: Spacing.two,
+    paddingLeft: Spacing.two,
+    borderRadius: 18,
     borderWidth: 1.5,
     borderColor: 'transparent',
-    overflow: 'hidden',
-    justifyContent: 'flex-end', // 글자는 막대 맨 아래(끝나는 쪽)에
-    minHeight: PX_PER_STEP,
   },
-  hourLine: { position: 'absolute', left: 0, right: 0, height: 1.5 },
-  barLabel: { paddingHorizontal: Spacing.two, lineHeight: PX_PER_STEP, fontSize: 12 },
+  endLabel: { alignSelf: 'flex-end', fontSize: 12 },
+  endLabelDragging: { fontSize: 15, fontWeight: 800 },
   handle: {
     alignItems: 'center',
-    gap: 2,
-    paddingVertical: Spacing.one,
+    paddingTop: Spacing.one,
+    paddingBottom: 2,
     cursor: 'ns-resize', // 웹: 마우스를 올리면 위아래 화살표
     userSelect: 'none', // 웹: 끌 때 글자가 선택되지 않게
   },
