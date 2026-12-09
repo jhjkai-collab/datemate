@@ -49,3 +49,45 @@ export async function loadParticipantId(sessionId: string): Promise<string | nul
     return null;
   }
 }
+
+// 내가 참여한 모든 만남의 id 목록 (10번 기록 탭)
+// 폰에 저장된 이름표 중 "datemate:participant:"로 시작하는 것을 모두 찾아서, 뒷부분(만남 id)만 꺼내요.
+const PARTICIPANT_PREFIX = 'datemate:participant:';
+export async function listJoinedSessionIds(): Promise<string[]> {
+  try {
+    const keys = await AsyncStorage.getAllKeys(); // 저장된 모든 이름표
+    return keys
+      .filter((key) => key.startsWith(PARTICIPANT_PREFIX))
+      .map((key) => key.slice(PARTICIPANT_PREFIX.length)); // slice: 앞부분을 잘라 내요
+  } catch (error) {
+    console.warn('참여한 만남 목록을 불러오지 못했어요:', error);
+    return [];
+  }
+}
+
+// ── 가입 안내 배너 (10번 기능) ──
+// "지난 만남을 다시 열어 본 횟수"와 "배너를 닫았는지"를 기억해요.
+// 지난 만남을 다시 본 사람에게만 배너를 보여 주기 위해서예요.
+const REVISIT_KEY = 'datemate:historyRevisits';
+const BANNER_DISMISSED_KEY = 'datemate:signupBannerDismissed';
+
+export async function addHistoryRevisit(): Promise<void> {
+  const count = Number((await AsyncStorage.getItem(REVISIT_KEY)) ?? '0'); // 글자 → 숫자
+  await AsyncStorage.setItem(REVISIT_KEY, String(count + 1)); // 숫자 → 글자로 저장
+}
+
+export async function shouldShowSignupBanner(): Promise<boolean> {
+  try {
+    const [count, dismissed] = await Promise.all([
+      AsyncStorage.getItem(REVISIT_KEY),
+      AsyncStorage.getItem(BANNER_DISMISSED_KEY),
+    ]);
+    return Number(count ?? '0') >= 1 && dismissed !== 'true';
+  } catch {
+    return false; // 문제가 생기면 그냥 안 보여 줘요 (강요하지 않기)
+  }
+}
+
+export async function dismissSignupBanner(): Promise<void> {
+  await AsyncStorage.setItem(BANNER_DISMISSED_KEY, 'true');
+}

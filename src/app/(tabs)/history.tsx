@@ -1,18 +1,130 @@
-// 기록 화면 (임시 껍데기)
-// 지난 만남 목록은 10번 기능에서 만들어요. 지금은 탭이 잘 동작하는지 확인용이에요.
-import { StyleSheet } from 'react-native';
+// ⭐ 기록 화면 (10번 기능)
+// 내가 참여했던 만남을 최근 날짜부터 보여 줘요. 누르면 그 만남 화면으로 가요.
+// 지난 만남을 다시 열어 본 적이 있는 사람에게만 "가입하면 기록이 남아요" 배너를 보여 줘요.
+// 가입은 강요하지 않아요. "나중에"를 누르면 다시 안 보여요.
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { formatMeetAt } from '@/utils/format';
+import { listSessionsByIds, type Session } from '@/utils/sessions';
+import {
+  addHistoryRevisit,
+  dismissSignupBanner,
+  listJoinedSessionIds,
+  shouldShowSignupBanner,
+} from '@/utils/storage';
 
 export default function HistoryScreen() {
+  const theme = useTheme();
+  // 'loading' = 불러오는 중, 'error' = 실패, Session[] = 내 만남 목록
+  const [sessions, setSessions] = useState<'loading' | 'error' | Session[]>('loading');
+  const [showBanner, setShowBanner] = useState(false);
+
+  // useFocusEffect: 이 탭이 "화면에 보일 때마다" 실행돼요.
+  // (useEffect는 처음 한 번뿐이라, 새 만남을 만들고 돌아왔을 때 목록이 안 바뀌어요)
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        try {
+          const ids = await listJoinedSessionIds();
+          setSessions(await listSessionsByIds(ids));
+          setShowBanner(await shouldShowSignupBanner());
+        } catch (error) {
+          console.warn('기록 불러오기 실패:', error);
+          setSessions('error');
+        }
+      })();
+    }, []),
+  );
+
+  // 만남을 누르면: "다시 봤다"고 기억해 두고 → 그 만남 화면으로 이동
+  async function openSession(sessionId: string) {
+    await addHistoryRevisit();
+    router.push(`/session/${sessionId}`);
+  }
+
+  async function handleDismiss() {
+    await dismissSignupBanner();
+    setShowBanner(false);
+  }
+
+  function handleSignupInfo() {
+    // 아직 가입 기능은 없어요. 안내만 하고, 지금처럼 가입 없이 계속 쓸 수 있다고 알려 줘요.
+    Alert.alert(
+      '가입 기능은 준비 중이에요',
+      '지금처럼 가입 없이 계속 쓸 수 있어요.\n가입하면 폰을 바꿔도 기록이 남게 될 거예요.',
+    );
+  }
+
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="subtitle">기록</ThemedText>
-        <ThemedText themeColor="textSecondary">아직 지난 만남이 없어요.</ThemedText>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ThemedText type="subtitle">기록</ThemedText>
+
+          {/* 가입 안내 배너: 지난 만남을 다시 본 사람에게만, 닫으면 다시 안 보여요 */}
+          {showBanner && (
+            <View style={[styles.banner, { backgroundColor: theme.backgroundElement }]}>
+              <ThemedText type="smallBold">💾 가입하면 기록이 기기 변경 후에도 남아요</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                지금 기록은 이 폰에만 저장돼 있어요. 가입은 선택이에요.
+              </ThemedText>
+              <View style={styles.bannerButtons}>
+                <Pressable
+                  onPress={handleDismiss}
+                  style={({ pressed }) => pressed && { opacity: 0.5 }}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    나중에
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={handleSignupInfo}
+                  style={({ pressed }) => pressed && { opacity: 0.5 }}>
+                  <ThemedText type="linkPrimary">알아보기</ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {sessions === 'loading' ? (
+            <ActivityIndicator />
+          ) : sessions === 'error' ? (
+            <ThemedText themeColor="textSecondary">
+              기록을 불러오지 못했어요. 인터넷을 확인해 주세요.
+            </ThemedText>
+          ) : sessions.length === 0 ? (
+            <ThemedText themeColor="textSecondary">
+              아직 지난 만남이 없어요.{'\n'}홈에서 새 만남을 만들어 보세요.
+            </ThemedText>
+          ) : (
+            sessions.map((session) => (
+              <Pressable
+                key={session.id}
+                onPress={() => openSession(session.id)}
+                style={({ pressed }) => [
+                  styles.row,
+                  { backgroundColor: theme.backgroundElement },
+                  pressed && { opacity: 0.7 },
+                ]}>
+                <ThemedText type="smallBold">
+                  📍 {session.area} · {formatMeetAt(session.meetAt)}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {session.confirmedPlace
+                    ? `✅ ${session.confirmedPlace.name}`
+                    : '🗳️ 아직 고르는 중'}
+                  {'  ·  '}만든 사람 {session.hostNickname}
+                </ThemedText>
+              </Pressable>
+            ))
+          )}
+        </ScrollView>
       </SafeAreaView>
     </ThemedView>
   );
@@ -20,5 +132,14 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  safeArea: { flex: 1, padding: Spacing.four, gap: Spacing.two },
+  safeArea: { flex: 1 },
+  content: { padding: Spacing.four, gap: Spacing.three },
+  banner: { borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
+  bannerButtons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Spacing.four,
+    marginTop: Spacing.two,
+  },
+  row: { borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
 });
