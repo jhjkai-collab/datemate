@@ -19,7 +19,14 @@ import { openKakaoRoute } from '@/utils/open-route';
 import { chooseOne } from '@/utils/dialog';
 import { openSafeUrl } from '@/utils/safe-url';
 import type { Participant } from '@/utils/participants';
-import { isNote, NOTE_MAX, noteFromSummary, noteToPlace, summarize } from '@/utils/plan';
+import {
+  isNote,
+  NOTE_MAX,
+  noteFromSummary,
+  noteToPlace,
+  summarize,
+  summaryToPlace,
+} from '@/utils/plan';
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
 import { formatClock, pointCount, pointIndex, pointTime } from '@/utils/timeline';
 
@@ -270,14 +277,31 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
   // 카드에 보여 줄 목록: 직접 검색한 결과가 있으면 그것, 없으면 추천 목록
   const shown = found ?? places;
-  // 누군가 직접 적은 항목(고른 것·확정된 것)을 카드로 만들어서 맨 앞에 붙여요. (같은 글자는 한 장만)
-  const noteCards: Place[] = [];
-  for (const summary of [slot.confirmed, ...slotPicks.map((p) => p.place)]) {
-    if (summary && isNote(summary.id) && !noteCards.some((n) => n.id === summary.id)) {
-      noteCards.push(noteFromSummary(summary, searchTastes[0]));
-    }
+  // 카드 순서: ① 확정된 곳 → ② 누군가 고른 곳 (많이 고른 순) → ③ 나머지 추천·검색 결과
+  // 상대가 뒤쪽 카드나 직접 검색으로 고른 곳도 맨 앞에서 바로 찾을 수 있게요.
+  const listed = Array.isArray(shown) ? shown : [];
+  const chosen: Place[] = [];
+  const chosenSummaries = [slot.confirmed, ...slotPicks.map((p) => p.place)];
+  for (const summary of chosenSummaries) {
+    if (!summary || chosen.some((c) => c.id === summary.id)) continue; // 같은 곳은 한 장만
+    // 지금 목록에 있는 카드면 그걸 쓰고, 없으면(다른 검색으로 고른 곳) 저장된 요약으로 카드를 만들어요
+    chosen.push(
+      listed.find((place) => place.id === summary.id) ??
+        (isNote(summary.id)
+          ? noteFromSummary(summary, searchTastes[0])
+          : summaryToPlace(summary, searchTastes[0])),
+    );
   }
-  const cardPlaces = [...noteCards, ...(Array.isArray(shown) ? shown : [])];
+  // 확정된 곳은 맨 앞에 그대로 두고, 나머지 고른 곳은 고른 사람이 많은 순서로
+  const confirmedCard = slot.confirmed ? chosen.slice(0, 1) : [];
+  const pickedCards = chosen
+    .slice(confirmedCard.length)
+    .sort((a, b) => (pickers[b.id]?.length ?? 0) - (pickers[a.id]?.length ?? 0));
+  const cardPlaces = [
+    ...confirmedCard,
+    ...pickedCards,
+    ...listed.filter((place) => !chosen.some((c) => c.id === place.id)),
+  ];
 
   // "✏️ 직접 적기": 적은 글자를 내 선택으로 바로 골라요. 그러면 다른 사람에게도 카드로 보여요.
   function addNote() {

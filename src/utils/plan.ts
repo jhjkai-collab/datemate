@@ -99,6 +99,21 @@ export function noteFromSummary(summary: PlaceSummary, tasteId: TasteId): Place 
   return noteToPlace(summary.name, tasteId);
 }
 
+// 저장된 카카오 장소 요약 → 카드용 장소. 상대가 다른 검색으로 고른 곳을 카드로 보여 줄 때 써요.
+// (분류·전화번호는 저장하지 않아서 "누가 고른 곳"으로 표시해요)
+export function summaryToPlace(summary: PlaceSummary, tasteId: TasteId): Place {
+  return {
+    id: summary.id,
+    name: summary.name,
+    category: '🙋 고른 곳',
+    address: summary.address,
+    phone: '',
+    kakaoUrl: summary.url,
+    tasteId,
+    coords: summary.coords,
+  };
+}
+
 // 카카오 장소(Place) → 저장용 요약(PlaceSummary)
 export function summarize(place: Place): PlaceSummary {
   return {
