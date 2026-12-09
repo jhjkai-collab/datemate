@@ -34,3 +34,12 @@ export function formatMeetAt(date: Date): string {
   const mm = String(date.getMinutes()).padStart(2, '0');
   return `${date.getMonth() + 1}월 ${date.getDate()}일 (${days[date.getDay()]}) ${hh}:${mm}`;
 }
+
+// 만남 제목을 안 적었을 때 쓰는 자동 제목. 예: "12월 12일 (금) 강남역 만남"
+export function autoTitle(meetAt: Date, area: string): string {
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  const place = area.trim() || '우리';
+  return `${meetAt.getMonth() + 1}월 ${meetAt.getDate()}일 (${days[meetAt.getDay()]}) ${place} 만남`;
+}
+
+export const TITLE_MAX = 20; // 만남 제목 글자 수 제한

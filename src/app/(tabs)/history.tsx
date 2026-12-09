@@ -7,11 +7,12 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SwipeRow } from '@/components/swipe-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { showAlert } from '@/utils/dialog';
+import { askConfirm, showAlert } from '@/utils/dialog';
 import { formatMeetAt } from '@/utils/format';
 import type { Slot } from '@/types/plan';
 import { listSlotsForSessions } from '@/utils/plan';
@@ -20,6 +21,7 @@ import { formatClock } from '@/utils/timeline';
 import {
   addHistoryRevisit,
   dismissSignupBanner,
+  hideSession,
   listJoinedSessionIds,
   shouldShowSignupBanner,
 } from '@/utils/storage';
@@ -54,6 +56,21 @@ export default function HistoryScreen() {
   async function openSession(sessionId: string) {
     await addHistoryRevisit();
     router.push(`/session/${sessionId}`);
+  }
+
+  // 기록에서 지우기: 한 번 묻고, 이 폰의 기록 목록에서만 빼요 (친구 화면은 그대로)
+  async function handleHide(session: Session) {
+    const ok = await askConfirm({
+      title: '기록에서 지울까요?',
+      message: `${session.title}
+내 기록에서만 지워지고, 친구 화면의 만남은 그대로예요.`,
+      okText: '삭제',
+      destructive: true,
+    });
+    if (!ok) return;
+    await hideSession(session.id);
+    // 화면 목록에서도 바로 빼요
+    setSessions((prev) => (Array.isArray(prev) ? prev.filter((x) => x.id !== session.id) : prev));
   }
 
   async function handleDismiss() {
@@ -111,30 +128,33 @@ export default function HistoryScreen() {
             </ThemedText>
           ) : (
             sessions.map((session) => (
-              <Pressable
-                key={session.id}
-                onPress={() => openSession(session.id)}
-                style={({ pressed }) => [
-                  styles.row,
-                  { backgroundColor: theme.backgroundElement },
-                  pressed && { opacity: 0.7 },
-                ]}>
-                <ThemedText type="smallBold">
-                  📍 {session.area} · {formatMeetAt(session.meetAt)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {session.completedAt ? '✅ 일정 완료' : '🗳️ 계획 중'}
-                  {'  ·  '}만든 사람 {session.hostNickname}
-                </ThemedText>
-                {/* 확정된 일정만 시간순으로 한 줄씩. 예: "12:00 OO식당" */}
-                {(slotsBySession[session.id] ?? [])
-                  .filter((slot) => slot.confirmed)
-                  .map((slot) => (
-                    <ThemedText key={slot.id} type="small">
-                      {formatClock(slot.startAt)} {slot.confirmed?.name}
-                    </ThemedText>
-                  ))}
-              </Pressable>
+              // 왼쪽으로 밀면 삭제 (웹은 ✕). 내 기록에서만 지워져요
+              <SwipeRow key={session.id} onDelete={() => handleHide(session)}>
+                <Pressable
+                  onPress={() => openSession(session.id)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    { backgroundColor: theme.backgroundElement },
+                    pressed && { opacity: 0.7 },
+                  ]}>
+                  <ThemedText type="smallBold">{session.title}</ThemedText>
+                  <ThemedText type="small">
+                    📍 {session.area} · {formatMeetAt(session.meetAt)}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {session.completedAt ? '✅ 일정 완료' : '🗳️ 계획 중'}
+                    {'  ·  '}만든 사람 {session.hostNickname}
+                  </ThemedText>
+                  {/* 확정된 일정만 시간순으로 한 줄씩. 예: "12:00 OO식당" */}
+                  {(slotsBySession[session.id] ?? [])
+                    .filter((slot) => slot.confirmed)
+                    .map((slot) => (
+                      <ThemedText key={slot.id} type="small">
+                        {formatClock(slot.startAt)} {slot.confirmed?.name}
+                      </ThemedText>
+                    ))}
+                </Pressable>
+              </SwipeRow>
             ))
           )}
         </ScrollView>

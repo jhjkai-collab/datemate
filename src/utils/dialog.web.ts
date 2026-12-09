@@ -22,3 +22,8 @@ export function chooseOne(title: string, choices: { text: string; onPress: () =>
   const index = Number(answer) - 1;
   choices[index]?.onPress(); // ?. : 잘못된 번호면 아무것도 안 해요
 }
+
+// 글자 입력받기. 브라우저 기본 입력창(prompt). 취소하면 null.
+export function askText(title: string, initial: string): Promise<string | null> {
+  return Promise.resolve(window.prompt(title, initial));
+}

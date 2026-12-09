@@ -56,13 +56,31 @@ const PARTICIPANT_PREFIX = 'datemate:participant:';
 export async function listJoinedSessionIds(): Promise<string[]> {
   try {
     const keys = await AsyncStorage.getAllKeys(); // 저장된 모든 이름표
+    const hidden = await loadHidden(); // 기록에서 지운 만남은 빼요
     return keys
       .filter((key) => key.startsWith(PARTICIPANT_PREFIX))
-      .map((key) => key.slice(PARTICIPANT_PREFIX.length)); // slice: 앞부분을 잘라 내요
+      .map((key) => key.slice(PARTICIPANT_PREFIX.length)) // slice: 앞부분을 잘라 내요
+      .filter((id) => !hidden.includes(id));
   } catch (error) {
     console.warn('참여한 만남 목록을 불러오지 못했어요:', error);
     return [];
   }
+}
+
+// ── 기록에서 지우기 ──
+// 만남 자체(친구 화면)는 그대로 두고, "내 기록 목록에서만" 안 보이게 해요.
+// 참여 정보는 남겨 두니까, 링크로 다시 들어가면 바로 열려요.
+const HIDDEN_KEY = 'datemate:hiddenSessions';
+
+async function loadHidden(): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(HIDDEN_KEY);
+  return raw ? (JSON.parse(raw) as string[]) : []; // JSON: 목록을 글자로 바꿔 저장하는 방법
+}
+
+export async function hideSession(sessionId: string): Promise<void> {
+  const hidden = await loadHidden();
+  if (!hidden.includes(sessionId)) hidden.push(sessionId);
+  await AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
 }
 
 // ── 가입 안내 배너 (10번 기능) ──

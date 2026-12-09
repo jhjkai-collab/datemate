@@ -111,6 +111,7 @@ export default function JoinScreen() {
           style={styles.content}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ThemedText type="subtitle">{session.hostNickname}님의 초대 💌</ThemedText>
+          <ThemedText type="smallBold">✨ {session.title}</ThemedText>
 
           {/* 어떤 만남인지 먼저 보여 줘요 */}
           <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>

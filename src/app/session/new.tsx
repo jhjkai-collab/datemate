@@ -23,7 +23,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { showAlert } from '@/utils/dialog';
-import { formatBudget } from '@/utils/format';
+import { autoTitle, formatBudget, TITLE_MAX } from '@/utils/format';
 import { createSession } from '@/utils/sessions';
 import { loadNickname } from '@/utils/storage';
 
@@ -42,6 +42,7 @@ export default function NewSessionScreen() {
 
   // 화면이 기억하는 입력값들. <...> 안은 TypeScript에게 "이 칸에는 이런 값만 들어가"라고 알려 주는 부분이에요.
   const [meetAt, setMeetAt] = useState<Date>(defaultMeetAt);
+  const [title, setTitle] = useState(''); // 만남 제목 (선택)
   const [area, setArea] = useState('');
   const [budget, setBudget] = useState<number>(BUDGET_DEFAULT); // 1인 예산 (원)
   const [tastes, setTastes] = useState<TasteId[]>([]); // 처음엔 빈 목록
@@ -74,7 +75,13 @@ export default function NewSessionScreen() {
     }
 
     // 입력값을 설계도(SessionDraft) 모양으로 묶어요.
-    const draft: SessionDraft = { meetAt, area: trimmedArea, budgetPerPerson: budget, tastes };
+    const draft: SessionDraft = {
+      title,
+      meetAt,
+      area: trimmedArea,
+      budgetPerPerson: budget,
+      tastes,
+    };
 
     setIsSaving(true);
     try {
@@ -103,6 +110,20 @@ export default function NewSessionScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic">
+        {/* 0. 만남 제목 (선택). 비워 두면 아래 날짜·지역으로 자동 제목이 붙어요 */}
+        <View style={styles.section}>
+          <ThemedText type="smallBold">만남 제목 (선택)</ThemedText>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder={autoTitle(meetAt, area)} // 비워 두면 이 제목이 쓰여요
+            placeholderTextColor={theme.textSecondary}
+            maxLength={TITLE_MAX}
+            returnKeyType="done"
+            style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+          />
+        </View>
+
         {/* 1. 날짜·시간 */}
         <View style={styles.section}>
           <ThemedText type="smallBold">언제 만나요?</ThemedText>

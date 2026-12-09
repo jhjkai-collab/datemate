@@ -26,6 +26,7 @@ export type TasteId =
 
 // 세션 만들기 화면에서 사용자가 입력하는 내용 전체
 export type SessionDraft = {
+  title: string; // 만남 제목 (비워 두면 날짜·지역으로 자동 제목)
   meetAt: Date; // 만나는 날짜·시간
   area: string; // 지역 (예: "강남역")
   budgetPerPerson: number; // 1인 예산 (원). 0 ~ 100000 사이 숫자

@@ -29,7 +29,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
-import { formatBudgetLimit, formatMeetAt, formatTasteLines } from '@/utils/format';
+import { formatBudgetLimit, formatMeetAt, formatTasteLines, TITLE_MAX } from '@/utils/format';
 import { listParticipants, type Participant } from '@/utils/participants';
 import {
   addSlot,
@@ -41,10 +41,10 @@ import {
   setCompleted,
   summarize,
 } from '@/utils/plan';
-import { getSession, type Session } from '@/utils/sessions';
+import { getSession, updateTitle, type Session } from '@/utils/sessions';
 import type { RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
-import { askConfirm, showAlert } from '@/utils/dialog';
+import { askConfirm, askText, showAlert } from '@/utils/dialog';
 import { shareText } from '@/utils/share-link';
 import { loadParticipantId } from '@/utils/storage';
 import { estimateTravel } from '@/utils/travel';
@@ -253,12 +253,19 @@ export default function SessionScreen() {
     }, 600);
   }
 
+  // 만남 제목 바꾸기 (만든 사람만). 비우고 저장하면 자동 제목으로 돌아가요.
+  async function handleRename(session: Session) {
+    const next = await askText('만남 제목 (비우면 자동 제목)', session.title);
+    if (next === null) return; // 취소
+    saveAndReload(() => updateTitle(id, next.slice(0, TITLE_MAX)), '제목을 바꾸지 못했어요');
+  }
+
   // "친구 초대하기": 참여 화면 링크를 만들어서 아이폰 공유 창을 띄워요.
   async function handleInvite(session: Session) {
     const url = Linking.createURL(`/join/${session.id}`);
     // 아이폰은 공유 창, 웹은 공유 창 또는 링크 복사 (utils/share-link)
     await shareText(
-      `${session.hostNickname}님이 datemate 만남에 초대했어요!\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${url}`,
+      `${session.hostNickname}님이 datemate 만남에 초대했어요!\n✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${url}`,
     );
   }
 
@@ -320,7 +327,18 @@ export default function SessionScreen() {
         }}
         scrollEventThrottle={32} // 0.03초마다 확인 (동그라미가 부드럽게 차오르게)
       >
-        <ThemedText type="subtitle">{session.area}에서 만나요 🎉</ThemedText>
+        {/* 만남 제목. 만든 사람은 눌러서 바꿀 수 있어요 */}
+        <Pressable
+          disabled={!isHost}
+          onPress={() => handleRename(session)}
+          style={({ pressed }) => pressed && { opacity: 0.6 }}>
+          <ThemedText type="subtitle">{session.title}</ThemedText>
+          {isHost && (
+            <ThemedText type="small" themeColor="textSecondary">
+              ✏️ 눌러서 제목 바꾸기
+            </ThemedText>
+          )}
+        </Pressable>
 
         {/* 만남 정보 카드 */}
         <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>

@@ -1,9 +1,10 @@
 // 앱 전체를 감싸는 "가장 바깥 틀"이에요.
 // Expo Router에서는 src/app 폴더의 파일 하나하나가 화면이 되고,
 // _layout.tsx는 그 화면들을 어떻게 보여 줄지(쌓을지, 탭으로 할지) 정해요.
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 
@@ -16,39 +17,70 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      {/* 컴퓨터(웹)에서는 화면이 너무 넓어지지 않게, 폰 너비(480px)로 가운데에 모아요 */}
-      <View style={styles.frame}>
-        {/* Stack: 화면을 카드처럼 위로 쌓는 방식. headerShown: false는 위쪽 제목줄을 숨긴다는 뜻 */}
-        <Stack screenOptions={{ headerShown: false }}>
-          {/* index = 닉네임 입장 화면 */}
-          <Stack.Screen name="index" />
-          {/* (tabs) = 홈·기록 하단 탭이 있는 화면 묶음. 입장 후에는 뒤로 가기 제스처로 돌아오지 않게 막아요 */}
-          <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
-          {/* session/new = 새 만남 만들기 화면. 이 화면만 위쪽 제목줄을 보여 줘서 "‹ 뒤로" 버튼이 생겨요.
+    // GestureHandlerRootView: 기록 탭의 "밀어서 삭제" 같은 손가락 동작을 쓰려면 앱 전체를 감싸야 해요
+    <GestureHandlerRootView style={styles.root}>
+      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+        {/* 컴퓨터(웹)에서는 화면이 너무 넓어지지 않게, 폰 너비(480px)로 가운데에 모아요 */}
+        <View style={styles.frame}>
+          {/* Stack: 화면을 카드처럼 위로 쌓는 방식. headerShown: false는 위쪽 제목줄을 숨긴다는 뜻 */}
+          <Stack screenOptions={{ headerShown: false }}>
+            {/* index = 닉네임 입장 화면 */}
+            <Stack.Screen name="index" />
+            {/* (tabs) = 홈·기록 하단 탭이 있는 화면 묶음. 입장 후에는 뒤로 가기 제스처로 돌아오지 않게 막아요 */}
+            <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
+            {/* session/new = 새 만남 만들기 화면. 이 화면만 위쪽 제목줄을 보여 줘서 "‹ 뒤로" 버튼이 생겨요.
             headerBackTitle: 뒤로 버튼 옆 글자 */}
-          <Stack.Screen
-            name="session/new"
-            options={{ headerShown: true, title: '새 만남', headerBackTitle: '홈' }}
-          />
-          {/* session/[id] = 저장된 만남 화면. [id] 자리에 만남의 고유 번호가 들어가요 */}
-          <Stack.Screen
-            name="session/[id]"
-            options={{ headerShown: true, title: '우리 만남', headerBackTitle: '홈' }}
-          />
-          {/* join/[id] = 링크로 들어온 친구가 보는 참여 화면 */}
-          <Stack.Screen
-            name="join/[id]"
-            options={{ headerShown: true, title: '만남 참여', headerBackTitle: '홈' }}
-          />
-        </Stack>
-      </View>
-      <AnimatedSplashOverlay />
-    </ThemeProvider>
+            <Stack.Screen
+              name="session/new"
+              options={{
+                headerShown: true,
+                title: '새 만남',
+                headerBackTitle: '홈',
+                headerRight: HomeButton,
+              }}
+            />
+            {/* session/[id] = 저장된 만남 화면. [id] 자리에 만남의 고유 번호가 들어가요 */}
+            <Stack.Screen
+              name="session/[id]"
+              options={{
+                headerShown: true,
+                title: '우리 만남',
+                headerBackTitle: '홈',
+                headerRight: HomeButton,
+              }}
+            />
+            {/* join/[id] = 링크로 들어온 친구가 보는 참여 화면 */}
+            <Stack.Screen
+              name="join/[id]"
+              options={{
+                headerShown: true,
+                title: '만남 참여',
+                headerBackTitle: '홈',
+                headerRight: HomeButton,
+              }}
+            />
+          </Stack>
+        </View>
+        <AnimatedSplashOverlay />
+      </ThemeProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+// 위쪽 오른편 "🏠 홈" 버튼. 링크로 바로 들어와서 뒤로 가기가 없을 때도 홈으로 갈 수 있어요.
+// dismissTo: 쌓인 화면을 홈까지 닫아요. 홈이 쌓여 있지 않으면(링크로 바로 온 경우) 홈으로 바꿔요.
+function HomeButton() {
+  return (
+    <Pressable onPress={() => router.dismissTo('/home')} hitSlop={8} style={styles.home}>
+      <Text style={styles.homeText}>🏠 홈</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
+  home: { paddingHorizontal: 8 },
+  homeText: { color: '#208AEF', fontSize: 16, fontWeight: '600' },
   frame: Platform.select({
     // 웹: 최대 너비 480px, 좌우 가운데 정렬(alignSelf: 'center')
     web: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },

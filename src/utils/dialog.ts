@@ -32,3 +32,20 @@ export function askConfirm(options: {
 export function chooseOne(title: string, choices: { text: string; onPress: () => void }[]): void {
   Alert.alert(title, undefined, [...choices, { text: '취소', style: 'cancel' }]);
 }
+
+// 글자 입력받기 (예: 만남 제목 바꾸기). 취소하면 null.
+// Alert.prompt 는 아이폰에서만 돼요. (이 앱은 아이폰 우선이라 괜찮아요)
+export function askText(title: string, initial: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    Alert.prompt(
+      title,
+      undefined,
+      [
+        { text: '취소', style: 'cancel', onPress: () => resolve(null) },
+        { text: '저장', onPress: (value?: string) => resolve(value ?? '') },
+      ],
+      'plain-text',
+      initial,
+    );
+  });
+}

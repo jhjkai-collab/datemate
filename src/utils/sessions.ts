@@ -2,6 +2,7 @@
 import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
+import { autoTitle } from '@/utils/format';
 import { joinSession } from '@/utils/participants';
 
 // 데이터베이스에 저장된 한 줄(행)의 모양.
@@ -10,6 +11,7 @@ type SessionRow = {
   id: string;
   created_at: string;
   host_nickname: string;
+  title?: string | null; // 만남 제목 (007 명령문 전엔 없을 수 있어요)
   meet_at: string;
   area: string;
   budget_per_person: number;
@@ -33,6 +35,8 @@ function fromRow(row: SessionRow): Session {
     id: row.id,
     createdAt: new Date(row.created_at),
     hostNickname: row.host_nickname,
+    // 제목이 비어 있으면 날짜·지역으로 자동 제목을 만들어요
+    title: row.title || autoTitle(new Date(row.meet_at), row.area),
     meetAt: new Date(row.meet_at),
     area: row.area,
     budgetPerPerson: row.budget_per_person,
@@ -50,6 +54,7 @@ export async function createSession(draft: SessionDraft, hostNickname: string): 
     .insert({
       // 한 줄을 넣어요
       host_nickname: hostNickname,
+      title: draft.title.trim() || null, // 빈 제목은 저장하지 않아요 (자동 제목을 쓰게)
       meet_at: draft.meetAt.toISOString(), // Date → "2026-12-08T10:00:00.000Z" 같은 글자
       area: draft.area,
       budget_per_person: draft.budgetPerPerson,
@@ -97,7 +102,7 @@ export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
 // 보안 규칙상 참여 전에는 만남 표를 직접 못 읽어서, 데이터베이스 함수(get_invite)로 꼭 필요한 것만 받아요.
 export type Invite = Pick<
   Session,
-  'hostNickname' | 'area' | 'meetAt' | 'budgetPerPerson' | 'tastes'
+  'title' | 'hostNickname' | 'area' | 'meetAt' | 'budgetPerPerson' | 'tastes'
 >;
 
 export async function getInvite(id: string): Promise<Invite | null> {
@@ -107,10 +112,21 @@ export async function getInvite(id: string): Promise<Invite | null> {
   const row = (data as SessionRow[] | null)?.[0]; // 결과는 목록 모양이라 첫 줄만 써요
   if (!row) return null;
   return {
+    title: row.title || autoTitle(new Date(row.meet_at), row.area),
     hostNickname: row.host_nickname,
     area: row.area,
     meetAt: new Date(row.meet_at),
     budgetPerPerson: row.budget_per_person,
     tastes: row.tastes,
   };
+}
+
+// 만남 제목 바꾸기 (만든 사람만. 데이터베이스 규칙이 확인해요). 빈 제목이면 자동 제목으로 돌아가요.
+export async function updateTitle(id: string, title: string): Promise<void> {
+  await ensureSignedIn();
+  const { error } = await supabase
+    .from('sessions')
+    .update({ title: title.trim() || null })
+    .eq('id', id);
+  if (error) throw error;
 }
