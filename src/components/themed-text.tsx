@@ -11,7 +11,9 @@ export type ThemedTextProps = TextProps & {
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
 
-  return <Text style={[{ color: theme[themeColor ?? 'text'] }, styles[type], style]} {...rest} />;
+  // 링크 글자(linkPrimary)는 테마의 주인공 색으로 보여 줘요
+  const color = type === 'linkPrimary' && !themeColor ? theme.accent : theme[themeColor ?? 'text'];
+  return <Text style={[styles[type], { color }, style]} {...rest} />;
 }
 
 const styles = StyleSheet.create({
@@ -47,7 +49,6 @@ const styles = StyleSheet.create({
   linkPrimary: {
     lineHeight: 30,
     fontSize: 14,
-    color: '#3c87f7',
   },
   code: {
     fontFamily: Fonts.mono,

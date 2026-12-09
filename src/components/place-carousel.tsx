@@ -68,8 +68,9 @@ export function PlaceCarousel({
   const [scrollX] = useState(() => new Animated.Value(0)); // 지금 스크롤 위치 (한 번만 만들어요)
   const indexRef = useRef(0); // 지금 가운데 있는 카드 번호
 
-  // 카드 크기: 화면 너비의 72% (최대 260). 가운데 정렬을 위해 양옆에 여백(sidePad)을 줘요.
-  const card = Math.min(260, Math.max(200, width * 0.72));
+  // 카드 크기: 줄 너비의 64% (170~260). 양옆 카드가 살짝 보이게 하려고 일부러 작게 했어요.
+  // 가운데 정렬을 위해 양옆에 여백(sidePad)을 줘요.
+  const card = Math.min(260, Math.max(170, width * 0.64));
   const interval = card + GAP; // 카드 한 칸의 길이
   const sidePad = Math.max(0, (width - card) / 2);
 
@@ -181,6 +182,12 @@ export function PlaceCarousel({
               outputRange: [16, 0, 16],
               extrapolate: 'clamp',
             });
+            // 옆 카드를 가운데 쪽으로 살짝 당겨서 더 잘 보이게 (룰렛 바퀴처럼 모여 보여요)
+            const translateX = scrollX.interpolate({
+              inputRange,
+              outputRange: [-card * 0.1, 0, card * 0.1],
+              extrapolate: 'clamp',
+            });
             // 블라인드: 가운데면 0(걷힘), 옆이면 1(내려옴)
             const blind = scrollX.interpolate({
               inputRange,
@@ -195,7 +202,13 @@ export function PlaceCarousel({
                   {
                     width: card,
                     backgroundColor: theme.backgroundElement,
-                    transform: [{ perspective: 800 }, { rotateY }, { scale }, { translateY }],
+                    transform: [
+                      { perspective: 800 },
+                      { translateX },
+                      { rotateY },
+                      { scale },
+                      { translateY },
+                    ],
                   },
                   (mine || confirmed || landed) && { borderColor: theme.accent, borderWidth: 2 },
                 ]}>
