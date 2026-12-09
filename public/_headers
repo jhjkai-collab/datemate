@@ -12,6 +12,5 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
-# 이름에 고유번호(해시)가 붙은 파일은 내용이 안 바뀌니까 브라우저가 오래 저장해도 돼요 (빨라지고 서버 부담도 줄어요)
-/_expo/static/*
-  Cache-Control: public, max-age=31536000, immutable
+# (참고) 파일 캐시는 Cloudflare 기본값을 써요. "오래 저장(immutable)"을 걸면, 배포 직후 잠깐 잘못된 응답이
+#  브라우저에 굳어 버려서 화면이 하얗게 나오는 문제가 있었어요.
