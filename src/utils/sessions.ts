@@ -100,6 +100,21 @@ export async function getSession(id: string): Promise<Session | null> {
   return data ? fromRow(data as SessionRow) : null;
 }
 
+// 최종 확정을 취소해요. 확정 칸을 모두 비워서(null) "아직 고르는 중"으로 되돌려요.
+export async function cancelConfirm(sessionId: string): Promise<void> {
+  const { error } = await supabase
+    .from('sessions')
+    .update({
+      confirmed_place_id: null,
+      confirmed_place_name: null,
+      confirmed_place_address: null,
+      confirmed_place_url: null,
+      confirmed_at: null,
+    })
+    .eq('id', sessionId);
+  if (error) throw error;
+}
+
 // 여러 만남을 한 번에 불러와요. 만나는 날짜가 늦은(최근) 것부터. (10번 기록 탭)
 export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
   if (ids.length === 0) return []; // 참여한 만남이 없으면 물어볼 필요도 없어요

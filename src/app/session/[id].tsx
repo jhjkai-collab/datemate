@@ -9,8 +9,8 @@
 //  - 추천 장소: 👍/👎 투표 (7번), 투표 결과 순서 (8번), "여기로 확정" (9번)
 // 아직 참여하지 않은 사람이 이 화면에 오면 참여 화면(/join/id)으로 보내요.
 import * as Linking from 'expo-linking';
-import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -33,7 +33,13 @@ import { searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl } from '@/utils/map-links';
 import { listParticipants, type Participant } from '@/utils/participants';
 import { rankPlaces } from '@/utils/ranking';
-import { confirmPlace, getSession, type ConfirmedPlace, type Session } from '@/utils/sessions';
+import {
+  cancelConfirm,
+  confirmPlace,
+  getSession,
+  type ConfirmedPlace,
+  type Session,
+} from '@/utils/sessions';
 import { loadParticipantId } from '@/utils/storage';
 import { castVote, listVotes, type Vote, type VoteValue } from '@/utils/votes';
 
@@ -54,6 +60,8 @@ export default function SessionScreen() {
   // 'loading' = 찾는 중, string = 오류 문구, Place[] = 찾은 장소 목록
   const [places, setPlaces] = useState<'loading' | string | Place[]>('loading');
   const [refreshing, setRefreshing] = useState(false); // 화면을 당겨서 새로고침 중인지
+  // useRef: 화면을 다시 그리지 않고 값만 기억하는 상자. "지금 저장 중인지" 표시에 써요.
+  const busy = useRef(false);
 
   // 만남 정보 + 참여자 + 투표를 불러와요. (장소 검색은 따로, 처음 한 번만)
   // useCallback: 이 함수를 매번 새로 만들지 않고 재사용해요.
@@ -100,7 +108,22 @@ export default function SessionScreen() {
     })();
   }, [id, loadAll]);
 
-  // 화면을 아래로 당기면 참여자·투표·확정 상태를 새로 불러와요. (친구가 투표했는지 확인할 때)
+  // 5초마다 자동 새로고침: 친구의 투표·참여·확정이 저절로 보이게 해요.
+  // useFocusEffect: 이 화면이 보일 때만 돌고, 다른 화면으로 가면 멈춰요. (배터리·데이터 아끼기)
+  useFocusEffect(
+    useCallback(() => {
+      if (!myId) return; // 아직 참여 확인 전이면 시작하지 않아요
+      // setInterval: 정해진 시간(밀리초)마다 함수를 반복 실행. 5000ms = 5초
+      const timer = setInterval(() => {
+        if (busy.current) return; // 내가 투표·확정을 저장하는 중이면 이번엔 건너뛰어요 (화면이 깜빡이지 않게)
+        loadAll().catch((error) => console.warn('자동 새로고침 실패:', error));
+      }, 5000);
+      // 화면을 떠날 때 실행되는 "정리" 함수: 타이머를 꺼요
+      return () => clearInterval(timer);
+    }, [myId, loadAll]),
+  );
+
+  // 화면을 아래로 당기면 참여자·투표·확정 상태를 바로 새로 불러와요.
   async function handleRefresh() {
     setRefreshing(true);
     try {
@@ -111,7 +134,7 @@ export default function SessionScreen() {
     setRefreshing(false);
   }
 
-  // 👍/👎 누르기 (7번). 화면을 먼저 바꾸고(빠르게 느껴지게), 그다음 서버에 저장해요.
+  // 👍/🤔/👎 누르기 (7번). 화면을 먼저 바꾸고(빠르게 느껴지게), 그다음 서버에 저장해요.
   async function handleVote(placeId: string, value: VoteValue) {
     if (!myId) return;
     const before = votes; // 실패하면 되돌리려고 기억해 둬요
@@ -120,6 +143,7 @@ export default function SessionScreen() {
       ...votes.filter((v) => !(v.participantId === myId && v.placeId === placeId)),
       { participantId: myId, placeId, value },
     ]);
+    busy.current = true;
     try {
       await castVote(id, placeId, value);
     } catch (error) {
@@ -130,28 +154,53 @@ export default function SessionScreen() {
           ? `\n(${String(error.message)})`
           : '';
       Alert.alert('투표하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
+    } finally {
+      // finally: 성공하든 실패하든 마지막에 꼭 실행돼요
+      busy.current = false;
     }
   }
 
-  // "여기로 확정" (9번). 한 번 더 물어보고 저장해요.
-  function handleConfirm(place: Place) {
-    Alert.alert('이 장소로 확정할까요?', `${place.name}\n${place.address}`, [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '확정',
-        onPress: async () => {
-          try {
-            await confirmPlace(id, place);
-            await loadAll();
-          } catch (error) {
-            console.warn('확정 실패:', error);
-            const detail =
-              __DEV__ && error instanceof Object && 'message' in error
-                ? `\n(${String(error.message)})`
-                : '';
-            Alert.alert('확정하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
-          }
+  // 저장 작업(확정·변경·취소)을 공통으로 처리하는 도우미: 저장 → 새로 불러오기, 실패하면 안내
+  async function saveAndReload(action: () => Promise<void>, failTitle: string) {
+    busy.current = true;
+    try {
+      await action();
+      await loadAll();
+    } catch (error) {
+      console.warn(failTitle, error);
+      const detail =
+        __DEV__ && error instanceof Object && 'message' in error
+          ? `\n(${String(error.message)})`
+          : '';
+      Alert.alert(failTitle, `잠시 후 다시 눌러 주세요.${detail}`);
+    } finally {
+      busy.current = false;
+    }
+  }
+
+  // "여기로 확정" 또는 "여기로 변경" (9번). 한 번 더 물어보고 저장해요.
+  function handleConfirm(place: Place, isChange: boolean) {
+    Alert.alert(
+      isChange ? '이 장소로 바꿀까요?' : '이 장소로 확정할까요?',
+      `${place.name}\n${place.address}`,
+      [
+        { text: '아니요', style: 'cancel' },
+        {
+          text: isChange ? '변경' : '확정',
+          onPress: () => saveAndReload(() => confirmPlace(id, place), '확정하지 못했어요'),
         },
+      ],
+    );
+  }
+
+  // "확정 취소": 다시 "고르는 중"으로 되돌려요.
+  function handleCancelConfirm() {
+    Alert.alert('확정을 취소할까요?', '다시 투표하면서 장소를 고를 수 있어요.', [
+      { text: '아니요', style: 'cancel' },
+      {
+        text: '확정 취소',
+        style: 'destructive', // 아이폰에서 빨간 글씨로 보여요
+        onPress: () => saveAndReload(() => cancelConfirm(id), '취소하지 못했어요'),
       },
     ]);
   }
@@ -204,7 +253,13 @@ export default function SessionScreen() {
         <ThemedText type="subtitle">{session.area}에서 만나요 🎉</ThemedText>
 
         {/* 최종 확정된 장소 (9번) */}
-        {session.confirmedPlace && <ConfirmedBanner place={session.confirmedPlace} />}
+        {session.confirmedPlace && (
+          <ConfirmedBanner
+            place={session.confirmedPlace}
+            canEdit={isHost}
+            onCancel={handleCancelConfirm}
+          />
+        )}
 
         {/* 만남 정보 카드 */}
         <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
@@ -250,6 +305,7 @@ export default function SessionScreen() {
           <View style={styles.section}>
             <ThemedText type="small" themeColor="textSecondary">
               모두 👍한 곳이 맨 위, 그다음은 👍 많은 순이에요. 투표 전에는 카카오 정확도순이에요.
+              5초마다 친구 투표가 자동으로 반영돼요.
               {isHost ? '\n마음에 드는 곳을 "여기로 확정"해 주세요.' : ''}
             </ThemedText>
             {/* rankPlaces: 투표 결과로 순서를 다시 정해요 (8번) */}
@@ -260,8 +316,9 @@ export default function SessionScreen() {
                 rank={index + 1}
                 isConfirmed={session.confirmedPlace?.id === item.place.id}
                 canConfirm={isHost}
+                hasConfirmed={session.confirmedPlace !== null}
                 onVote={(value) => handleVote(item.place.id, value)}
-                onConfirm={() => handleConfirm(item.place)}
+                onConfirm={() => handleConfirm(item.place, session.confirmedPlace !== null)}
               />
             ))}
           </View>
@@ -272,7 +329,16 @@ export default function SessionScreen() {
 }
 
 // 최종 확정된 장소를 보여 주는 띠 (9번). "지도 앱에서 열기"를 누르면 어느 지도로 열지 물어봐요.
-function ConfirmedBanner({ place }: { place: ConfirmedPlace }) {
+// 만든 사람(canEdit)에게는 "확정 취소" 버튼도 보여요. 다른 장소로 바꾸려면 아래 카드의 "여기로 변경"을 눌러요.
+function ConfirmedBanner({
+  place,
+  canEdit,
+  onCancel,
+}: {
+  place: ConfirmedPlace;
+  canEdit: boolean;
+  onCancel: () => void;
+}) {
   function openMap() {
     // 지도 주소를 만들 때 Place 모양이 필요해서, 필요한 칸만 채워서 넘겨요.
     const asPlace = { name: place.name, address: place.address } as Place;
@@ -298,6 +364,18 @@ function ConfirmedBanner({ place }: { place: ConfirmedPlace }) {
         style={({ pressed }) => [styles.whiteButton, pressed && { opacity: 0.7 }]}>
         <ThemedText style={styles.blueText}>🗺️ 지도 앱에서 열기</ThemedText>
       </Pressable>
+      {canEdit && (
+        <View style={styles.editRow}>
+          <ThemedText type="small" style={styles.whiteSoft}>
+            바꾸려면 아래 장소에서 ‘여기로 변경’
+          </ThemedText>
+          <Pressable onPress={onCancel} style={({ pressed }) => pressed && { opacity: 0.5 }}>
+            <ThemedText type="small" style={[styles.whiteText, styles.underline]}>
+              확정 취소
+            </ThemedText>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
@@ -322,6 +400,13 @@ const styles = StyleSheet.create({
   blueText: { color: BLUE, fontWeight: 700 },
   confirmed: { backgroundColor: BLUE, borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
   confirmedName: { fontSize: 20 },
+  editRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: Spacing.two,
+  },
+  underline: { textDecorationLine: 'underline' },
   whiteButton: {
     marginTop: Spacing.two,
     height: 44,

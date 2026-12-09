@@ -12,13 +12,18 @@ create table if not exists public.votes (
   participant_id uuid not null references public.participants(id) on delete cascade,
   -- 어느 장소에 투표했는지 (카카오 장소 id. 카카오 규칙상 장소 정보 자체는 저장하지 않고 id만 저장해요)
   place_id text not null,
-  -- 1 = 👍 좋아요, -1 = 👎 싫어요
-  value smallint not null check (value in (1, -1)),
+  -- 1 = 👍 좋아요, 0 = 🤔 애매해요, -1 = 👎 싫어요
+  value smallint not null,
   -- 마지막으로 투표한 시각
   updated_at timestamptz not null default now(),
   -- 한 사람은 한 장소에 투표 하나만. 다시 누르면 새 줄이 생기지 않고 "덮어쓰기"돼요.
   primary key (participant_id, place_id)
 );
+
+-- 투표 값은 1, 0, -1 셋 중 하나만 허용해요.
+-- (이 명령문을 예전에 실행했다면 옛 규칙(1, -1)이 남아 있을 수 있어서, 지우고 새로 만들어요)
+alter table public.votes drop constraint if exists votes_value_check;
+alter table public.votes add constraint votes_value_check check (value in (1, 0, -1));
 
 -- 앱(anon)이 투표를 보고(select), 새로 하고(insert), 바꿀(update) 수 있는 권한
 grant select, insert, update on public.votes to anon;

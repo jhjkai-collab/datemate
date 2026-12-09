@@ -2,8 +2,8 @@
 import { supabase } from '@/lib/supabase';
 import { loadParticipantId } from '@/utils/storage';
 
-// 1 = 👍 좋아요, -1 = 👎 싫어요. 이 두 숫자만 들어갈 수 있어요.
-export type VoteValue = 1 | -1;
+// 1 = 👍 좋아요, 0 = 🤔 애매해요, -1 = 👎 싫어요. 이 세 숫자만 들어갈 수 있어요.
+export type VoteValue = 1 | 0 | -1;
 
 // 투표 한 개의 모양
 export type Vote = {
