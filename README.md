@@ -1,56 +1,84 @@
-# Welcome to your Expo app 👋
+# 💗 datemate
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+> 커플이나 친구 2~4명이 만날 때, **시간표 위에 밥·카페·놀거리를 함께 채워 넣고 장소를 같이 골라 확정하는 앱**
 
-## Get started
+- 🌐 웹에서 바로 써 보기: https://datemate-9cb.pages.dev
+- 📱 아이폰: Expo Go로 실행 (아래 "직접 실행해 보기")
+- 🎬 소개 영상: _(준비 중)_
+- 📓 개발 과정과 결정 이유: [docs/DEVLOG.md](docs/DEVLOG.md)
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## 어떤 앱인가요?
 
-2. Start the app
+약속을 잡을 때 단톡방에서 "어디 갈까?"만 수십 번 오가는 문제를 풀고 싶었어요.
+datemate는 **만남 하나 = 시간표 한 장**이에요.
 
-   ```bash
-   npx expo start
-   ```
+1. 닉네임만 정하고 들어와요. 가입은 강요하지 않아요.
+2. 만나는 날짜·시간·지역·취향을 정해서 **만남**을 만들어요.
+3. 링크를 카톡으로 보내면, 상대는 닉네임만 입력하고 바로 참여해요.
+4. 점선 **타임라인**의 빈 시간을 눌러 "밥 / 카페·술 / 놀거리"와 길이를 정해요.
+   길이는 스터디 플래너처럼 30분짜리 칸을 칠해서 정하고, 나중에 손잡이를 끌어서 바꿀 수 있어요.
+5. 칸마다 카카오 지도에서 찾은 장소가 **룰렛 카드**로 떠요. 각자 하나씩 고르면 서로의 선택이 실시간으로 보여요.
+   고민되면 🎰 룰렛 돌리기!
+6. 만든 사람이 칸마다 장소를 **확정**하면, 일정 사이 이동 시간과 카카오맵 전체 루트가 나와요.
+7. 확정된 하루 일정을 📋 한 번에 공유하고, **마이** 탭에서 지난 만남과 ❤️ 저장한 장소를 다시 봐요.
 
-In the output, you'll find options to open the app in a
+## 주요 기능
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+| 기능 | 설명 |
+| --- | --- |
+| 닉네임 입장 | 2~10자, 한글·영문·숫자. 기기에 저장돼서 다음에도 유지 |
+| 만남 만들기 | 날짜·시간, 지역, 취향(밥·카페·놀거리 묶음 중 여러 개) |
+| 링크 초대 | 카톡 링크 미리보기(og 태그) + 닉네임만 입력하면 참여 |
+| 타임라인 | 30분 단위 칸, 끝 시간 없이 아래로 당기면 4시간씩 늘어남 |
+| 장소 카드 | 카카오 로컬 검색, 3D 룰렛 카드, 카카오·네이버·구글 지도 리뷰 버튼 |
+| 같이 고르기 | 각자 한 곳씩 선택, Supabase Realtime으로 바로 반영 |
+| 확정과 루트 | 칸별 확정, 이동 시간 추정, 카카오맵 길찾기 |
+| 마이 탭 | 프로필·통계, ❤️ 저장한 장소, 지난 만남, 테마 4종 |
+| 카카오 로그인 (선택) | 익명으로 쓰던 기록을 그대로 카카오 계정에 붙여서 기기를 바꿔도 유지 |
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## 기술 스택
 
-## Get a fresh project
+- **앱**: React Native + Expo SDK 58 (TypeScript), Expo Router (파일 기반 화면 이동)
+- **웹**: 같은 코드를 웹으로 내보내서 Cloudflare Pages에 배포
+- **백엔드·DB**: Supabase (Postgres, 익명 로그인, RLS 보안 규칙, Realtime, Edge Function)
+- **장소 데이터**: 카카오 로컬 API (키는 서버 함수 안에만 있어요)
+- **로그인**: 익명 로그인 → 원하는 사람만 카카오 계정 연결
 
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/
+  app/          화면 (파일 이름 = 주소)
+    index.tsx         닉네임 입장
+    (tabs)/home.tsx   홈
+    (tabs)/my.tsx     마이 (기록·저장한 장소·테마)
+    session/new.tsx   만남 만들기
+    session/[id].tsx  만남 화면 (타임라인)
+    join/[id].tsx     초대 링크로 참여
+  components/   화면 조각 (타임라인, 룰렛 카드, 플래너 칸, 테마 고르기…)
+  utils/        계산·저장 함수 (시간 칸, 이동 시간, 카카오 검색…)
+  lib/          Supabase 연결, 익명/카카오 로그인
+  constants/    테마 색, 취향 목록
+supabase/
+  001~011_*.sql       DB 표와 보안 규칙 (순서대로 실행)
+  functions/kakao-search  카카오 API를 대신 불러 주는 서버 함수
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## 직접 실행해 보기
 
-### Other setup steps
+```powershell
+npm install
+copy .env.example .env   # 그리고 .env 안에 Supabase 주소와 공개 키를 채워요
+npx expo start           # 아이폰 Expo Go로 QR 코드를 찍으면 열려요
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- 웹으로 보기: `npx expo start --web`
+- DB 준비: Supabase SQL Editor에서 `supabase/001` ~ `011` 파일을 순서대로 실행해요.
+- 🔐 API 키와 비밀번호는 코드에 쓰지 않고 `.env`(git에 안 올라가요)와 Supabase 비밀 설정에만 둬요.
 
-## Learn more
+## 만든 사람
 
-To learn more about developing your project with Expo, look at the following resources:
+- 기획·테스트: 현준 (컴퓨터공학 전공, 이 프로젝트로 앱 개발을 처음 배웠어요)
+- 공동 개발: Claude (AI 코딩 파트너)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+어떻게 만들었는지, 왜 그렇게 정했는지는 👉 [docs/DEVLOG.md](docs/DEVLOG.md)
