@@ -113,3 +113,21 @@ export async function searchPlaces(area: string, tastes: TasteId[], limit = 10):
   }
   return picked;
 }
+
+// 사용자가 직접 입력한 검색어로 찾아요. (예: "홍대 이자카야", "스타벅스")
+// 검색어에 지역 이름이 없으면 앞에 붙여서 그 지역 근처로 찾아요.
+// tasteId: 이 장소를 어느 종류로 볼지 (Place 설계도에 필요해서 넣어요)
+export async function searchByQuery(
+  area: string,
+  query: string,
+  tasteId: TasteId,
+): Promise<Place[]> {
+  if (!isKakaoConfigured) {
+    throw new Error('.env에 EXPO_PUBLIC_KAKAO_REST_KEY가 비어 있어요.');
+  }
+  const text = query.trim();
+  if (text.length === 0) return [];
+  const fullQuery = text.includes(area) ? text : `${area} ${text}`;
+  const docs = await searchKeyword(fullQuery);
+  return docs.map((doc) => toPlace(doc, tasteId));
+}

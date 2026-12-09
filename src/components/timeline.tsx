@@ -3,7 +3,15 @@
 //  - 일정 칸: 좌우로 넘기는 장소 카드 + 각자 고른 장소 + 확정
 //  - 일정 사이: 🚶/🚇 이동 시간 (대략)
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 
 import { PlaceCarousel } from '@/components/place-carousel';
 import { ThemedText } from '@/components/themed-text';
@@ -13,7 +21,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot } from '@/types/plan';
 import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
-import { searchPlaces } from '@/utils/kakao';
+import { searchByQuery, searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl, type RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
 import type { Participant } from '@/utils/participants';
@@ -226,10 +234,12 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   const theme = useTheme();
   const { area, tastes, picks, participants, myId, isHost, completed } = props;
   const [places, setPlaces] = useState<'loading' | string | Place[]>('loading');
-  // 확정된 칸은 카드 줄을 접어 둬요. "다른 곳 보기"를 누르면 펼쳐져요.
   // "다른 곳 보기"를 눌렀는지. 확정되면 카드 줄은 기본으로 접혀요. (확정 전엔 항상 보여요)
   const [expanded, setExpanded] = useState(false);
   const showCards = slot.confirmed === null || expanded;
+  // 직접 검색: query = 검색창 글자, found = 검색 결과 (null이면 추천 목록을 보여 줘요)
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<null | 'loading' | string | Place[]>(null);
 
   // 이 칸 종류에 맞는 장소를 찾아요. (밥이면 한식·일식…, 카페면 카페·술집…)
   const searchTastes = tastesForKind(slot.kind, tastes);
@@ -259,8 +269,33 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   const pickers: Record<string, string[]> = {};
   for (const p of slotPicks) (pickers[p.place.id] ??= []).push(nickname(p.participantId));
 
-  // 검색이 끝났을 때만 카드 목록이 있어요.
-  const cardPlaces = Array.isArray(places) ? places : [];
+  // 카드에 보여 줄 목록: 직접 검색한 결과가 있으면 그것, 없으면 추천 목록
+  const shown = found ?? places;
+  const cardPlaces = Array.isArray(shown) ? shown : [];
+
+  // 검색창에서 "검색"(엔터)을 눌렀을 때
+  async function runSearch() {
+    if (query.trim().length === 0) return;
+    setFound('loading');
+    try {
+      // 이 칸 종류의 첫 번째 취향으로 표시해요 (예: 밥 칸이면 한식)
+      setFound(await searchByQuery(area, query, searchTastes[0]));
+    } catch (error) {
+      console.warn('직접 검색 실패:', error);
+      const detail =
+        __DEV__ && error instanceof Error
+          ? `
+(${error.message})`
+          : '';
+      setFound(`검색하지 못했어요.${detail}`);
+    }
+  }
+
+  // 검색 지우고 추천 목록으로 돌아가기
+  function clearSearch() {
+    setQuery('');
+    setFound(null);
+  }
 
   function openMap(place: PlaceSummary) {
     const asPlace = { name: place.name, address: place.address } as Place;
@@ -348,35 +383,95 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
               </ThemedText>
             </Pressable>
           )
-        ) : places === 'loading' ? (
-          <ActivityIndicator />
-        ) : typeof places === 'string' ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            {places}
-          </ThemedText>
-        ) : cardPlaces.length === 0 ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            이 지역에서 맞는 장소를 찾지 못했어요.
-          </ThemedText>
-        ) : (
-          !completed && (
-            <PlaceCarousel
-              places={cardPlaces}
-              myPickId={myPick?.place.id ?? null}
-              pickers={pickers}
-              confirmedId={slot.confirmed?.id ?? null}
-              canConfirm={isHost}
-              onPick={(place) => props.onPick(slot, place)}
-              onConfirm={(place) => props.onConfirm(slot, summarize(place))}
-            />
-          )
+        ) : completed ? null : (
+          <View style={styles.cardArea}>
+            {/* 직접 검색창: 가고 싶은 가게 이름이나 메뉴를 입력하고 엔터(검색) */}
+            <View style={[styles.searchBox, { backgroundColor: theme.backgroundElement }]}>
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                onSubmitEditing={runSearch} // 키보드의 "검색" 버튼을 누르면 실행
+                returnKeyType="search"
+                placeholder={`🔎 직접 찾기 (예: 스타벅스, 이자카야)`}
+                placeholderTextColor={theme.textSecondary}
+                style={[styles.searchInput, { color: theme.text }]}
+              />
+              {(query.length > 0 || found !== null) && (
+                <Pressable onPress={clearSearch} hitSlop={8}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    ✕
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+            {found !== null && found !== 'loading' && typeof found !== 'string' && (
+              <ThemedText type="small" themeColor="textSecondary">
+                ‘{query}’ 검색 결과 {found.length}곳 · ✕를 누르면 추천으로 돌아가요
+              </ThemedText>
+            )}
+            <CardList
+              shown={shown}
+              cardPlaces={cardPlaces}
+              emptyText={
+                found !== null ? '검색 결과가 없어요.' : '이 지역에서 맞는 장소를 찾지 못했어요.'
+              }>
+              <PlaceCarousel
+                places={cardPlaces}
+                myPickId={myPick?.place.id ?? null}
+                pickers={pickers}
+                confirmedId={slot.confirmed?.id ?? null}
+                canConfirm={isHost}
+                onPick={(place) => props.onPick(slot, place)}
+                onConfirm={(place) => props.onConfirm(slot, summarize(place))}
+              />
+            </CardList>
+          </View>
         )}
       </View>
     </View>
   );
 }
 
+// 카드 목록 상태별 표시: 불러오는 중 / 오류 / 비어 있음 / 카드(children)
+function CardList({
+  shown,
+  cardPlaces,
+  emptyText,
+  children,
+}: {
+  shown: 'loading' | string | Place[];
+  cardPlaces: Place[];
+  emptyText: string;
+  children: React.ReactNode;
+}) {
+  if (shown === 'loading') return <ActivityIndicator />;
+  if (typeof shown === 'string') {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        {shown}
+      </ThemedText>
+    );
+  }
+  if (cardPlaces.length === 0) {
+    return (
+      <ThemedText type="small" themeColor="textSecondary">
+        {emptyText}
+      </ThemedText>
+    );
+  }
+  return children;
+}
+
 const styles = StyleSheet.create({
+  cardArea: { gap: Spacing.two },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    paddingHorizontal: Spacing.two,
+    gap: Spacing.two,
+  },
+  searchInput: { flex: 1, height: 38, fontSize: 15 },
   row: { flexDirection: 'row' },
   rail: { width: 24, alignItems: 'center' },
   // 점선은 "겹쳐 그리기"(absolute)로 줄 높이만큼만 채워요. 점선 때문에 줄이 길어지지 않게요.
