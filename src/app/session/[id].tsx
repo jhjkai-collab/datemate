@@ -13,11 +13,9 @@ import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   View,
 } from 'react-native';
@@ -46,6 +44,8 @@ import {
 import { getSession, type Session } from '@/utils/sessions';
 import type { RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
+import { askConfirm, showAlert } from '@/utils/dialog';
+import { shareText } from '@/utils/share-link';
 import { loadParticipantId } from '@/utils/storage';
 import { estimateTravel } from '@/utils/travel';
 import { EXTRA_HOURS, HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
@@ -146,7 +146,7 @@ export default function SessionScreen() {
       await loadAll();
     } catch (error) {
       console.warn(failTitle, error);
-      Alert.alert(failTitle, `잠시 후 다시 해 주세요.${errorDetail(error)}`);
+      showAlert(failTitle, `잠시 후 다시 해 주세요.${errorDetail(error)}`);
     } finally {
       busy.current = false;
     }
@@ -156,7 +156,7 @@ export default function SessionScreen() {
   function handleAddSlot(session: Session, kind: SlotKind, hours: number) {
     if (editingIndex === null) return;
     if (overlaps(session.meetAt, slots, editingIndex, hours)) {
-      Alert.alert('다른 일정과 겹쳐요', '시간을 줄이거나 다른 시간에 넣어 주세요.');
+      showAlert('다른 일정과 겹쳐요', '시간을 줄이거나 다른 시간에 넣어 주세요.');
       return;
     }
     const startAt = pointTime(session.meetAt, editingIndex);
@@ -179,39 +179,37 @@ export default function SessionScreen() {
     } catch (error) {
       console.warn('고르기 실패:', error);
       setPicks(before);
-      Alert.alert('고르지 못했어요', `잠시 후 다시 눌러 주세요.${errorDetail(error)}`);
+      showAlert('고르지 못했어요', `잠시 후 다시 눌러 주세요.${errorDetail(error)}`);
     } finally {
       busy.current = false;
     }
   }
 
   // 확정 / 변경 / 취소 (만든 사람만). place가 null이면 취소예요.
-  function handleConfirm(slot: Slot, place: PlaceSummary | null) {
+  async function handleConfirm(slot: Slot, place: PlaceSummary | null) {
     // 확정·변경은 묻지 않고 바로 저장해요.
     if (place) {
       saveAndReload(() => confirmSlot(slot.id, place), '저장하지 못했어요');
       return;
     }
     // 확정 취소만 한 번 물어봐요. (실수로 눌러서 지워지지 않게)
-    Alert.alert('확정을 취소할까요?', slot.confirmed?.name, [
-      { text: '아니요', style: 'cancel' },
-      {
-        text: '확정 취소',
-        style: 'destructive',
-        onPress: () => saveAndReload(() => confirmSlot(slot.id, null), '저장하지 못했어요'),
-      },
-    ]);
+    const ok = await askConfirm({
+      title: '확정을 취소할까요?',
+      message: slot.confirmed?.name,
+      okText: '확정 취소',
+      destructive: true,
+    });
+    if (ok) saveAndReload(() => confirmSlot(slot.id, null), '저장하지 못했어요');
   }
 
-  function handleDelete(slot: Slot) {
-    Alert.alert('이 일정을 지울까요?', '이 칸에서 각자 고른 장소도 같이 지워져요.', [
-      { text: '아니요', style: 'cancel' },
-      {
-        text: '삭제',
-        style: 'destructive',
-        onPress: () => saveAndReload(() => deleteSlot(slot.id), '지우지 못했어요'),
-      },
-    ]);
+  async function handleDelete(slot: Slot) {
+    const ok = await askConfirm({
+      title: '이 일정을 지울까요?',
+      message: '이 칸에서 각자 고른 장소도 같이 지워져요.',
+      okText: '삭제',
+      destructive: true,
+    });
+    if (ok) saveAndReload(() => deleteSlot(slot.id), '지우지 못했어요');
   }
 
   // 카카오맵으로 전체 루트 보기: 확정된 장소들을 시간 순서대로 이어요.
@@ -220,30 +218,25 @@ export default function SessionScreen() {
     const allWalk = points.slice(1).every((p, i) => estimateTravel(points[i], p).mode === 'walk');
     const mode = allWalk ? 'foot' : 'publictransit';
     if (points.length > 4) {
-      Alert.alert(
+      showAlert(
         '카카오맵은 한 번에 4곳까지만 이을 수 있어요',
         '앞의 4곳을 먼저 열게요. 나머지는 타임라인의 구간별 "길찾기"를 눌러 주세요.',
-        [{ text: '확인', onPress: () => openKakaoRoute(points.slice(0, 4), mode) }],
       );
+      openKakaoRoute(points.slice(0, 4), mode);
       return;
     }
     openKakaoRoute(points, mode);
   }
 
   // 일정 완료 / 다시 편집
-  function handleComplete(done: boolean) {
+  async function handleComplete(done: boolean) {
     if (done && slots.some((s) => !s.confirmed)) {
-      Alert.alert(
-        '아직 확정 안 된 일정이 있어요',
-        '그래도 완료할까요? 확정 안 된 칸은 "미정"으로 남아요.',
-        [
-          { text: '아니요', style: 'cancel' },
-          {
-            text: '완료',
-            onPress: () => saveAndReload(() => setCompleted(id, true), '완료하지 못했어요'),
-          },
-        ],
-      );
+      const ok = await askConfirm({
+        title: '아직 확정 안 된 일정이 있어요',
+        message: '그래도 완료할까요? 확정 안 된 칸은 "미정"으로 남아요.',
+        okText: '완료',
+      });
+      if (ok) saveAndReload(() => setCompleted(id, true), '완료하지 못했어요');
       return;
     }
     saveAndReload(() => setCompleted(id, done), done ? '완료하지 못했어요' : '바꾸지 못했어요');
@@ -252,9 +245,10 @@ export default function SessionScreen() {
   // "친구 초대하기": 참여 화면 링크를 만들어서 아이폰 공유 창을 띄워요.
   async function handleInvite(session: Session) {
     const url = Linking.createURL(`/join/${session.id}`);
-    await Share.share({
-      message: `${session.hostNickname}님이 datemate 만남에 초대했어요!\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${url}`,
-    });
+    // 아이폰은 공유 창, 웹은 공유 창 또는 링크 복사 (utils/share-link)
+    await shareText(
+      `${session.hostNickname}님이 datemate 만남에 초대했어요!\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${url}`,
+    );
   }
 
   if (state === 'notJoined') return <Redirect href={`/join/${id}`} />;

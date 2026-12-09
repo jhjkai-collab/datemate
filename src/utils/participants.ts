@@ -1,4 +1,5 @@
 // 만남에 참여하고, 참여자 목록을 불러오는 함수들이에요. (6번 기능)
+import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { loadParticipantId, saveParticipantId } from '@/utils/storage';
 
@@ -13,6 +14,7 @@ export class NicknameTakenError extends Error {}
 
 // 만남에 참여해요. 성공하면 "이 만남에서 나는 누구인지(참여자 id)"를 폰에 기억해 둬요.
 export async function joinSession(sessionId: string, nickname: string): Promise<Participant> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { data, error } = await supabase
     .from('participants')
     .insert({ session_id: sessionId, nickname })
@@ -21,7 +23,22 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
 
   if (error) {
     // 23505 = 데이터베이스의 "이미 같은 값이 있어요(unique 위반)" 오류 번호
-    if (error.code === '23505') throw new NicknameTakenError('이미 있는 닉네임이에요.');
+    if (error.code === '23505') {
+      // 이 기기(익명 이름표)가 이미 참여한 만남이면 → 그 참여 정보를 다시 찾아서 기억해요.
+      // (폰 저장소의 참여 기록만 지워진 경우)
+      if (error.message.includes('participants_session_user')) {
+        const { data: me, error: findError } = await supabase
+          .from('participants')
+          .select('id, nickname')
+          .eq('session_id', sessionId)
+          .eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '')
+          .single();
+        if (findError) throw findError;
+        await saveParticipantId(sessionId, me.id);
+        return me;
+      }
+      throw new NicknameTakenError('이미 있는 닉네임이에요.');
+    }
     throw error;
   }
 
@@ -31,6 +48,7 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
 
 // 이 만남의 참여자 목록을 참여한 순서대로 불러와요.
 export async function listParticipants(sessionId: string): Promise<Participant[]> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { data, error } = await supabase
     .from('participants')
     .select('id, nickname')

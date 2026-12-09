@@ -4,13 +4,14 @@
 // 가입은 강요하지 않아요. "나중에"를 누르면 다시 안 보여요.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { showAlert } from '@/utils/dialog';
 import { formatMeetAt } from '@/utils/format';
 import type { Slot } from '@/types/plan';
 import { listSlotsForSessions } from '@/utils/plan';
@@ -62,7 +63,7 @@ export default function HistoryScreen() {
 
   function handleSignupInfo() {
     // 아직 가입 기능은 없어요. 안내만 하고, 지금처럼 가입 없이 계속 쓸 수 있다고 알려 줘요.
-    Alert.alert(
+    showAlert(
       '가입 기능은 준비 중이에요',
       '지금처럼 가입 없이 계속 쓸 수 있어요.\n가입하면 폰을 바꿔도 기록이 남게 될 거예요.',
     );

@@ -1,13 +1,13 @@
 // ⭐ 새 만남 만들기 화면 (3·4번 기능)
 // 파일 위치가 src/app/session/new.tsx 라서 이 화면의 주소는 "/session/new"예요.
 // 날짜·시간, 지역, 예산(1인 기준), 취향을 입력받고, "다음"을 누르면 Supabase에 저장해요.
-import { DatePicker, Host, Slider } from '@expo/ui/swift-ui';
-import { datePickerStyle, environment } from '@expo/ui/swift-ui/modifiers';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { BudgetSlider } from '@/components/budget-slider';
 import { Chip } from '@/components/chip';
+import { DateTimeField } from '@/components/date-time-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import {
@@ -22,6 +22,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
+import { showAlert } from '@/utils/dialog';
 import { formatBudget } from '@/utils/format';
 import { createSession } from '@/utils/sessions';
 import { loadNickname } from '@/utils/storage';
@@ -48,9 +49,7 @@ export default function NewSessionScreen() {
 
   // 취향 칩을 눌렀을 때: 이미 골랐으면 빼고, 안 골랐으면 넣어요. (켜고 끄기)
   function toggleTaste(id: TasteId) {
-    setTastes((prev) =>
-      prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id],
-    );
+    setTastes((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
   }
 
   // 모든 칸이 채워졌는지 확인해요. 하나라도 비면 "다음" 버튼이 눌리지 않아요.
@@ -70,7 +69,7 @@ export default function NewSessionScreen() {
 
     // .env에 Supabase 주소·키를 아직 안 넣었으면 안내만 해요.
     if (!isSupabaseConfigured) {
-      Alert.alert('Supabase 연결 전이에요', '.env 파일에 Supabase 주소와 키를 넣어 주세요.');
+      showAlert('Supabase 연결 전이에요', '.env 파일에 Supabase 주소와 키를 넣어 주세요.');
       return;
     }
 
@@ -87,8 +86,11 @@ export default function NewSessionScreen() {
       // 인터넷이 끊겼거나, 권한이 없거나 등등. 개발자용 기록을 남기고 사용자에게 알려 줘요.
       console.warn('만남 저장 실패:', error);
       // __DEV__: 개발 중(Expo Go)일 때만 true. 개발 중에는 진짜 오류 내용을 같이 보여 줘서 원인을 찾기 쉽게 해요.
-      const detail = __DEV__ && error instanceof Object && 'message' in error ? `\n\n(${String(error.message)})` : '';
-      Alert.alert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
+      const detail =
+        __DEV__ && error instanceof Object && 'message' in error
+          ? `\n\n(${String(error.message)})`
+          : '';
+      showAlert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
       setIsSaving(false);
     }
   }
@@ -104,21 +106,8 @@ export default function NewSessionScreen() {
         {/* 1. 날짜·시간 */}
         <View style={styles.section}>
           <ThemedText type="smallBold">언제 만나요?</ThemedText>
-          {/* Host: 아이폰 기본 부품(SwiftUI)을 React Native 화면 안에 넣어 주는 상자.
-              matchContents: 상자 높이를 안의 내용에 딱 맞춰요. */}
-          <Host matchContents={{ vertical: true }} style={styles.pickerHost}>
-            <DatePicker
-              title="날짜·시간"
-              selection={meetAt}
-              displayedComponents={['date', 'hourAndMinute']}
-              range={{ start: new Date() }} // 지금보다 이전 날짜는 못 고르게 막아요
-              onDateChange={setMeetAt}
-              modifiers={[
-                datePickerStyle('compact'), // 작게 접혀 있다가 누르면 달력이 펼쳐지는 모양
-                environment('locale', 'ko_KR'), // 날짜를 한국어로 표시
-              ]}
-            />
-          </Host>
+          {/* 아이폰은 기본 달력, 웹은 브라우저 날짜 입력칸 (components/date-time-field) */}
+          <DateTimeField value={meetAt} onChange={setMeetAt} />
         </View>
 
         {/* 2. 지역 */}
@@ -145,19 +134,21 @@ export default function NewSessionScreen() {
               {formatBudget(budget)}
             </ThemedText>
           </View>
-          <Host matchContents={{ vertical: true }} style={styles.pickerHost}>
-            <Slider
-              value={budget}
-              min={BUDGET_MIN}
-              max={BUDGET_MAX}
-              step={BUDGET_STEP}
-              onValueChange={handleBudgetChange}
-            />
-          </Host>
+          <BudgetSlider
+            value={budget}
+            min={BUDGET_MIN}
+            max={BUDGET_MAX}
+            step={BUDGET_STEP}
+            onChange={handleBudgetChange}
+          />
           {/* 막대 양 끝 안내 글자 */}
           <View style={styles.row}>
-            <ThemedText type="small" themeColor="textSecondary">0원</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">10만원+</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              0원
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              10만원+
+            </ThemedText>
           </View>
         </View>
 
@@ -213,7 +204,6 @@ const styles = StyleSheet.create({
   content: { padding: Spacing.four, gap: Spacing.four },
   section: { gap: Spacing.two },
   group: { gap: Spacing.one, marginTop: Spacing.one },
-  pickerHost: { width: '100%' },
   // 왼쪽 글자와 오른쪽 글자를 양 끝으로 벌려 놓는 줄
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   budgetValue: { color: '#208AEF', fontSize: 16 },

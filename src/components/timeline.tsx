@@ -3,15 +3,7 @@
 //  - 일정 칸: 좌우로 넘기는 장소 카드 + 각자 고른 장소 + 확정
 //  - 일정 사이: 🚶/🚇 이동 시간 (대략)
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { PlaceCarousel } from '@/components/place-carousel';
 import { ThemedText } from '@/components/themed-text';
@@ -24,6 +16,8 @@ import type { TasteId } from '@/types/session';
 import { searchByQuery, searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl, type RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
+import { chooseOne } from '@/utils/dialog';
+import { openSafeUrl } from '@/utils/safe-url';
 import type { Participant } from '@/utils/participants';
 import { summarize } from '@/utils/plan';
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
@@ -299,11 +293,11 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
 
   function openMap(place: PlaceSummary) {
     const asPlace = { name: place.name, address: place.address } as Place;
-    Alert.alert('어느 지도에서 열까요?', place.name, [
-      { text: '카카오맵', onPress: () => Linking.openURL(place.url) },
-      { text: '네이버지도', onPress: () => Linking.openURL(naverMapUrl(asPlace)) },
-      { text: '구글지도', onPress: () => Linking.openURL(googleMapUrl(asPlace)) },
-      { text: '취소', style: 'cancel' },
+    // openSafeUrl: https 주소만 열어요 (다른 사람이 저장한 주소라서 안전 확인)
+    chooseOne(`어느 지도에서 열까요? (${place.name})`, [
+      { text: '카카오맵', onPress: () => openSafeUrl(place.url) },
+      { text: '네이버지도', onPress: () => openSafeUrl(naverMapUrl(asPlace)) },
+      { text: '구글지도', onPress: () => openSafeUrl(googleMapUrl(asPlace)) },
     ]);
   }
 

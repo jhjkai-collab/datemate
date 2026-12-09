@@ -1,12 +1,13 @@
 // 좌우로 쓱쓱 넘기면서 장소를 고르는 카드 줄이에요.
 // 카드마다: 이름, 분류·주소, 누가 골랐는지, 지도 버튼 3개, "이걸로 고르기" 버튼 (만든 사람에겐 "확정"도)
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Place } from '@/types/place';
 import { googleMapUrl, kakaoMapUrl, naverMapUrl } from '@/utils/map-links';
+import { openSafeUrl } from '@/utils/safe-url';
 
 const BLUE = '#208AEF';
 const CARD_WIDTH = 250; // 카드 한 장의 너비
@@ -74,7 +75,7 @@ export function PlaceCarousel({
               ].map((link) => (
                 <Pressable
                   key={link.label}
-                  onPress={() => Linking.openURL(link.url)}
+                  onPress={() => openSafeUrl(link.url)}
                   style={({ pressed }) => [
                     styles.pill,
                     { borderColor: theme.textSecondary },

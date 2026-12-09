@@ -1,0 +1,17 @@
+# 🔒 보안 헤더: 브라우저에게 "이 사이트는 이렇게만 동작해"라고 알려 줘서 해킹을 어렵게 해요.
+# 이 파일은 Cloudflare Pages가 읽어요. (public 폴더에 두면 배포 파일에 그대로 복사돼요)
+#  - Content-Security-Policy(CSP): 우리 사이트 파일과 Supabase에만 연결 허용 → 남이 심은 코드가 다른 곳으로 정보를 못 보내요
+#  - X-Frame-Options / frame-ancestors: 다른 사이트가 우리 화면을 몰래 액자처럼 넣지 못하게 (클릭 사기 방지)
+#  - X-Content-Type-Options: 파일 종류를 속이는 공격 막기
+#  - Strict-Transport-Security: 항상 https(암호화)로만 접속
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://owuzlizgjuzdynygkzry.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
+# 이름에 고유번호(해시)가 붙은 파일은 내용이 안 바뀌니까 브라우저가 오래 저장해도 돼요 (빨라지고 서버 부담도 줄어요)
+/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable

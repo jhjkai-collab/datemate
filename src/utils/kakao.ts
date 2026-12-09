@@ -1,12 +1,12 @@
 // 카카오 로컬 API로 장소를 찾는 함수예요.
 // 문서: https://developers.kakao.com/docs/ko/local/dev-guide (키워드로 장소 검색하기)
+// 🔒 카카오 키는 서버 함수 안에만 있어요. (앱·웹 파일에 키가 들어가지 않게)
 // ⚠️ 카카오 규칙상 검색 결과를 데이터베이스에 저장하면 안 돼요. 그래서 화면을 열 때마다 새로 검색해요.
 import { SEARCH_RULES } from '@/constants/place-keywords';
+import { ensureSignedIn } from '@/lib/auth';
+import { supabase } from '@/lib/supabase';
 import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
-
-const KAKAO_KEY = process.env.EXPO_PUBLIC_KAKAO_REST_KEY ?? '';
-export const isKakaoConfigured = KAKAO_KEY.length > 0;
 
 // 카카오가 돌려주는 장소 한 개의 모양 (필요한 칸만 적었어요)
 type KakaoDocument = {
@@ -22,24 +22,19 @@ type KakaoDocument = {
 };
 
 // 검색 한 번: "강남역 카페" 같은 검색어로 최대 15개를 가져와요.
+// 🔒 카카오 키는 앱에 없어요. 서버 함수(supabase/functions/kakao-search)가 키를 들고 대신 검색해 줘요.
 async function searchKeyword(query: string, category?: string): Promise<KakaoDocument[]> {
-  // URLSearchParams: 주소 뒤에 붙는 ?query=...&size=... 부분을 안전하게 만들어 줘요. (한글도 알아서 바꿔 줘요)
-  const params = new URLSearchParams({ query, size: '15', sort: 'accuracy' });
-  if (category) params.set('category_group_code', category);
-
-  // fetch: 인터넷으로 요청을 보내는 기본 함수. 카카오는 헤더에 "KakaoAK 키"를 넣어야 해요.
-  const response = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?${params}`, {
-    headers: { Authorization: `KakaoAK ${KAKAO_KEY}` },
+  await ensureSignedIn(); // 서버 함수는 로그인(익명 포함)한 사람만 쓸 수 있어요
+  const { data, error } = await supabase.functions.invoke('kakao-search', {
+    body: { query, category },
   });
-
-  if (!response.ok) {
-    // 실패하면 카카오가 보낸 오류 내용을 같이 담아서 던져요. (예: 401 = 키가 틀림)
-    const body = await response.text();
-    throw new Error(`카카오 오류 ${response.status}: ${body}`);
+  if (error) {
+    // 429 = 너무 자주 검색함 (횟수 제한)
+    const status = (error as { context?: { status?: number } }).context?.status;
+    if (status === 429) throw new Error('검색을 너무 자주 했어요. 1분 뒤에 다시 해 주세요.');
+    throw error;
   }
-
-  const json = (await response.json()) as { documents: KakaoDocument[] };
-  return json.documents;
+  return (data as { documents: KakaoDocument[] }).documents;
 }
 
 // 카카오 모양 → 앱 모양(Place)으로 바꿔요.
@@ -65,10 +60,6 @@ function toPlace(doc: KakaoDocument, tasteId: TasteId): Place {
 // 지역과 고른 것들로 장소 후보를 limit개(기본 10개) 만들어요.
 // 고른 것이 여러 개면 한쪽만 몰리지 않게 "돌아가면서 하나씩" 뽑아요. (카페1, 한식1, 노래방1, 카페2, ...)
 export async function searchPlaces(area: string, tastes: TasteId[], limit = 10): Promise<Place[]> {
-  if (!isKakaoConfigured) {
-    throw new Error('.env에 EXPO_PUBLIC_KAKAO_REST_KEY가 비어 있어요.');
-  }
-
   // 1) 검색할 목록 만들기. 예: [{taste:'cafe', keyword:'카페'}, {taste:'game', keyword:'피시방'}, ...]
   // (filter: 예전에 저장된, 지금은 없는 취향 id가 섞여 있어도 앱이 멈추지 않게 걸러요)
   const searches = tastes
@@ -122,9 +113,6 @@ export async function searchByQuery(
   query: string,
   tasteId: TasteId,
 ): Promise<Place[]> {
-  if (!isKakaoConfigured) {
-    throw new Error('.env에 EXPO_PUBLIC_KAKAO_REST_KEY가 비어 있어요.');
-  }
   const text = query.trim();
   if (text.length === 0) return [];
   const fullQuery = text.includes(area) ? text : `${area} ${text}`;

@@ -21,7 +21,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatBudgetLimit, formatMeetAt, formatTasteLines } from '@/utils/format';
 import { NICKNAME_MAX_LENGTH, validateNickname } from '@/utils/nickname';
 import { isJoined, joinSession, NicknameTakenError } from '@/utils/participants';
-import { getSession, type Session } from '@/utils/sessions';
+import { getInvite, type Invite } from '@/utils/sessions';
 import { loadNickname, saveNickname } from '@/utils/storage';
 
 export default function JoinScreen() {
@@ -29,7 +29,7 @@ export default function JoinScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
   // 화면 상태: 불러오는 중 / 이미 참여함 / 못 찾음·오류 / 만남 정보
-  const [state, setState] = useState<'loading' | 'joined' | 'error' | Session>('loading');
+  const [state, setState] = useState<'loading' | 'joined' | 'error' | Invite>('loading');
   const [input, setInput] = useState(''); // 닉네임 입력칸
   const [hasSavedNickname, setHasSavedNickname] = useState(false); // 폰에 닉네임이 이미 있는지
   const [isSaving, setIsSaving] = useState(false);
@@ -44,7 +44,8 @@ export default function JoinScreen() {
           setState('joined');
           return;
         }
-        const session = await getSession(id);
+        // 참여 전이라 만남 표를 직접 못 읽어요. 초대 미리보기(get_invite)로 필요한 정보만 받아요.
+        const session = await getInvite(id);
         const saved = await loadNickname();
         if (saved) {
           setInput(saved); // 쓰던 닉네임을 미리 채워 줘요 (바꿔도 돼요)

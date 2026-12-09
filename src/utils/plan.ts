@@ -1,4 +1,5 @@
 // 타임라인 일정(칸)과 각자 고른 장소를 Supabase에 저장하고 불러오는 함수들이에요.
+import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { Coords, Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
@@ -83,6 +84,7 @@ export function summarize(place: Place): PlaceSummary {
 
 // 이 만남의 일정 칸을 시간 순서대로 불러와요.
 export async function listSlots(sessionId: string): Promise<Slot[]> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { data, error } = await supabase
     .from('plan_slots')
     .select('*')
@@ -94,6 +96,7 @@ export async function listSlots(sessionId: string): Promise<Slot[]> {
 
 // 여러 만남의 일정 칸을 한 번에 (기록 탭). 결과: { 만남id: [칸, 칸, ...] }
 export async function listSlotsForSessions(ids: string[]): Promise<Record<string, Slot[]>> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const result: Record<string, Slot[]> = {};
   if (ids.length === 0) return result;
   const { data, error } = await supabase
@@ -116,6 +119,7 @@ export async function addSlot(
   endAt: Date,
   kind: SlotKind,
 ): Promise<void> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { error } = await supabase.from('plan_slots').insert({
     session_id: sessionId,
     start_at: startAt.toISOString(),
@@ -127,12 +131,14 @@ export async function addSlot(
 
 // 일정 칸을 지워요. (그 칸에서 고른 장소들도 같이 지워져요)
 export async function deleteSlot(slotId: string): Promise<void> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { error } = await supabase.from('plan_slots').delete().eq('id', slotId);
   if (error) throw error;
 }
 
 // 칸의 장소를 확정해요. place가 null이면 확정을 취소해요.
 export async function confirmSlot(slotId: string, place: PlaceSummary | null): Promise<void> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { error } = await supabase
     .from('plan_slots')
     .update({
@@ -151,6 +157,7 @@ export async function confirmSlot(slotId: string, place: PlaceSummary | null): P
 
 // 이 만남의 모든 칸에서 각자 고른 장소들을 불러와요.
 export async function listPicks(slotIds: string[]): Promise<Pick[]> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   if (slotIds.length === 0) return [];
   const { data, error } = await supabase.from('slot_picks').select('*').in('slot_id', slotIds);
   if (error) throw error;
@@ -159,6 +166,7 @@ export async function listPicks(slotIds: string[]): Promise<Pick[]> {
 
 // 내가 이 칸에서 장소를 골라요. 이미 골랐으면 마지막 선택으로 덮어써요.
 export async function pickPlace(sessionId: string, slotId: string, place: PlaceSummary) {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const participantId = await loadParticipantId(sessionId);
   if (!participantId) throw new Error('이 만남에 참여한 기록이 없어요.');
   const { error } = await supabase.from('slot_picks').upsert(
@@ -182,6 +190,7 @@ export async function pickPlace(sessionId: string, slotId: string, place: PlaceS
 
 // 일정을 완료해요(done = true). false면 완료를 풀고 다시 편집할 수 있어요.
 export async function setCompleted(sessionId: string, done: boolean): Promise<void> {
+  await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { error } = await supabase
     .from('sessions')
     .update({ completed_at: done ? new Date().toISOString() : null })
