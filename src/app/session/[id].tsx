@@ -44,7 +44,10 @@ import {
   summarize,
 } from '@/utils/plan';
 import { getSession, type Session } from '@/utils/sessions';
+import type { RoutePoint } from '@/utils/map-links';
+import { openKakaoRoute } from '@/utils/open-route';
 import { loadParticipantId } from '@/utils/storage';
+import { estimateTravel } from '@/utils/travel';
 import { EXTRA_HOURS, HOUR_MS, maxHoursFrom, overlaps, pointTime } from '@/utils/timeline';
 
 const BLUE = '#208AEF';
@@ -210,6 +213,22 @@ export default function SessionScreen() {
     ]);
   }
 
+  // 카카오맵으로 전체 루트 보기: 확정된 장소들을 시간 순서대로 이어요.
+  function handleOpenRoute(points: RoutePoint[]) {
+    // 모든 구간이 걸어갈 거리면 도보, 하나라도 멀면 대중교통으로 열어요.
+    const allWalk = points.slice(1).every((p, i) => estimateTravel(points[i], p).mode === 'walk');
+    const mode = allWalk ? 'foot' : 'publictransit';
+    if (points.length > 4) {
+      Alert.alert(
+        '카카오맵은 한 번에 4곳까지만 이을 수 있어요',
+        '앞의 4곳을 먼저 열게요. 나머지는 타임라인의 구간별 "길찾기"를 눌러 주세요.',
+        [{ text: '확인', onPress: () => openKakaoRoute(points.slice(0, 4), mode) }],
+      );
+      return;
+    }
+    openKakaoRoute(points, mode);
+  }
+
   // 일정 완료 / 다시 편집
   function handleComplete(done: boolean) {
     if (done && slots.some((s) => !s.confirmed)) {
@@ -263,6 +282,10 @@ export default function SessionScreen() {
   const completed = session.completedAt !== null;
   // 확정·삭제·완료는 만남을 만든 사람만 (내 참여자 닉네임이 만든 사람과 같은지)
   const isHost = participants.find((p) => p.id === myId)?.nickname === session.hostNickname;
+  // 확정되고 좌표가 있는 장소들 (시간 순서). 2곳 이상이면 "전체 루트" 버튼이 보여요.
+  const routePoints: RoutePoint[] = slots.flatMap((s) =>
+    s.confirmed?.coords ? [{ name: s.confirmed.name, ...s.confirmed.coords }] : [],
+  );
 
   return (
     <ThemedView style={styles.container}>
@@ -358,6 +381,15 @@ export default function SessionScreen() {
             onConfirm={handleConfirm}
             onDelete={handleDelete}
           />
+        )}
+
+        {/* 확정된 장소들을 카카오맵 길찾기로 잇기 (모두에게 보여요) */}
+        {routePoints.length >= 2 && (
+          <Pressable
+            onPress={() => handleOpenRoute(routePoints)}
+            style={({ pressed }) => [styles.outlineButton, pressed && { opacity: 0.7 }]}>
+            <ThemedText style={styles.blueText}>🗺️ 카카오맵으로 전체 루트 보기</ThemedText>
+          </Pressable>
         )}
 
         {/* 일정 완료 / 다시 편집 (만든 사람만) */}

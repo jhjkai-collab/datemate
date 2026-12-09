@@ -10,11 +10,12 @@ import { ThemedText } from '@/components/themed-text';
 import { SLOT_KINDS, tastesForKind } from '@/constants/slot-kinds';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Coords, Pick, PlaceSummary, Slot } from '@/types/plan';
+import type { Pick, PlaceSummary, Slot } from '@/types/plan';
 import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
 import { searchPlaces } from '@/utils/kakao';
-import { googleMapUrl, naverMapUrl } from '@/utils/map-links';
+import { googleMapUrl, naverMapUrl, type RoutePoint } from '@/utils/map-links';
+import { openKakaoRoute } from '@/utils/open-route';
 import type { Participant } from '@/utils/participants';
 import { summarize } from '@/utils/plan';
 import { estimateTravel, formatTravel, type TravelEstimate } from '@/utils/travel';
@@ -58,21 +59,21 @@ export function Timeline(props: TimelineProps) {
   const { meetAt, slots, picks, myId, completed, extraHours } = props;
   const count = pointCount(meetAt, slots, completed, extraHours);
 
-  // 이 칸의 위치: 확정된 장소 → 없으면 내가 고른 장소 → 없으면 모름(null)
-  function locationOf(slot: Slot): Coords | null {
-    if (slot.confirmed?.coords) return slot.confirmed.coords;
+  // 이 칸의 장소: 확정된 장소 → 없으면 내가 고른 장소 → 없으면 모름(null). 좌표가 있어야 해요.
+  function placeOf(slot: Slot): RoutePoint | null {
     const mine = picks.find((p) => p.slotId === slot.id && p.participantId === myId);
-    return mine?.place.coords ?? null;
+    const place = slot.confirmed?.coords ? slot.confirmed : mine?.place;
+    return place?.coords ? { name: place.name, ...place.coords } : null;
   }
 
   // 일정 사이 이동 시간을 먼저 계산해 둬요. (두 곳 위치를 다 알 때만) 이름표 = 도착하는 칸 id
   const items = layoutRows(meetAt, slots, count, completed);
-  const travels: Record<string, TravelEstimate> = {};
+  const travels: Record<string, Leg> = {};
   for (const item of items) {
     if (item.type !== 'travel') continue;
-    const from = locationOf(item.from);
-    const to = locationOf(item.to);
-    if (from && to) travels[item.to.id] = estimateTravel(from, to);
+    const from = placeOf(item.from);
+    const to = placeOf(item.to);
+    if (from && to) travels[item.to.id] = { from, to, estimate: estimateTravel(from, to) };
   }
 
   // 위에서 아래로 줄(row)을 하나씩 그려요. 순서 계산은 아래 layoutRows 함수가 해요.
@@ -93,7 +94,7 @@ export function Timeline(props: TimelineProps) {
         if (item.type === 'travel') {
           const travel = travels[item.to.id];
           if (!travel) return null;
-          return <TravelRow key={`t${item.to.id}`} travel={travel} />;
+          return <TravelRow key={`t${item.to.id}`} leg={travel} />;
         }
         return <SlotBlock key={item.slot.id} slot={item.slot} {...props} />;
       })}
@@ -193,19 +194,29 @@ function EmptyPoint({
 }
 
 // 일정 사이 이동 시간 줄. 도보는 "사이에 낀" 느낌으로 아주 얇게 + 초록 점선, 대중교통은 회색으로 조금 더 넓게.
-function TravelRow({ travel }: { travel: TravelEstimate }) {
-  const walk = travel.mode === 'walk';
+// 이동 구간 하나: 어디서 → 어디로, 대략 몇 분
+type Leg = { from: RoutePoint; to: RoutePoint; estimate: TravelEstimate };
+
+// 누르면 카카오맵에서 이 구간 길찾기가 열려요. (도보면 도보, 멀면 대중교통으로)
+function TravelRow({ leg }: { leg: Leg }) {
+  const walk = leg.estimate.mode === 'walk';
   return (
     <View style={styles.row}>
       <Rail dot={false} color={walk ? GREEN : undefined} />
-      <View style={[styles.body, walk ? styles.walkBody : styles.travelBody]}>
+      <Pressable
+        onPress={() => openKakaoRoute([leg.from, leg.to], walk ? 'foot' : 'publictransit')}
+        style={({ pressed }) => [
+          styles.body,
+          walk ? styles.walkBody : styles.travelBody,
+          pressed && { opacity: 0.5 },
+        ]}>
         <ThemedText
           type="small"
           themeColor="textSecondary"
           style={walk ? styles.walkText : undefined}>
-          {formatTravel(travel)}
+          {formatTravel(leg.estimate)} · 길찾기 ›
         </ThemedText>
-      </View>
+      </Pressable>
     </View>
   );
 }
