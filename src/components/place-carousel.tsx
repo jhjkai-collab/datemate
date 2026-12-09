@@ -1,7 +1,7 @@
 // 좌우로 넘기면서 장소를 고르는 카드 줄이에요. (디자인 v1)
 //
 // ✨ 이번 디자인에서 달라진 점
-// 1) 가운데 카드만 또렷하고, 양옆 카드는 비스듬히 돌아가 있고 "블라인드"가 내려진 것처럼 흐릿해요.
+// 1) 가운데 카드만 또렷하고, 양옆 카드는 비스듬히 돌아가 있고 반투명한 막이 덮인 것처럼 흐릿해요.
 //    넘기면 카드가 원통(룰렛)을 따라 도는 것처럼 기울고 커졌다 작아져요.
 // 2) "🎰 룰렛 돌리기" 버튼: 카드가 빠르게 왔다 갔다 돌다가 천천히 멈춰서 한 곳을 골라 줘요.
 //
@@ -28,7 +28,7 @@ import { googleMapUrl, kakaoMapUrl, naverMapUrl } from '@/utils/map-links';
 import { openSafeUrl } from '@/utils/safe-url';
 
 const GAP = Spacing.two; // 카드 사이 간격
-const SLATS = 7; // 블라인드 날개 개수
+const VEIL = 0.62; // 옆 카드를 덮는 막의 진하기 (0 = 투명, 1 = 안 보임)
 const SPIN_MS = 2600; // 룰렛이 도는 시간 (밀리초)
 const NATIVE = Platform.OS !== 'web'; // 웹은 네이티브 애니메이션을 못 써요
 
@@ -188,10 +188,10 @@ export function PlaceCarousel({
               outputRange: [-card * 0.1, 0, card * 0.1],
               extrapolate: 'clamp',
             });
-            // 블라인드: 가운데면 0(걷힘), 옆이면 1(내려옴)
+            // 흐린 막: 가운데면 0(걷힘), 옆이면 VEIL(덮임)
             const blind = scrollX.interpolate({
               inputRange,
-              outputRange: [1, 0, 1],
+              outputRange: [VEIL, 0, VEIL],
               extrapolate: 'clamp',
             });
             return (
@@ -296,11 +296,10 @@ export function PlaceCarousel({
                 </View>
 
                 {/* 블라인드: 옆 카드 위에 내려오는 가로 날개들. 손가락 터치는 통과시켜요(pointerEvents) */}
-                <Animated.View pointerEvents="none" style={[styles.blind, { opacity: blind }]}>
-                  {Array.from({ length: SLATS }, (_, k) => (
-                    <View key={k} style={[styles.slat, { backgroundColor: theme.background }]} />
-                  ))}
-                </Animated.View>
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.blind, { backgroundColor: theme.background, opacity: blind }]}
+                />
               </Animated.View>
             );
           })}
@@ -343,16 +342,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bold: { fontWeight: 700 },
-  // 블라인드 전체 (카드를 꽉 덮어요)
+  // 흐린 막 (카드를 꽉 덮어요)
   blind: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    justifyContent: 'space-evenly',
-    paddingVertical: 2,
   },
-  // 블라인드 날개 하나: 반투명 띠 + 사이사이 틈으로 카드가 살짝 비쳐요
-  slat: { flex: 1, marginVertical: 2, opacity: 0.72, borderRadius: 2 },
 });
