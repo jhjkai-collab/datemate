@@ -69,6 +69,7 @@ import {
   EARLIEST_HOUR,
   formatTripLength,
   formatTripRange,
+  inTripRange,
   slotsOfDay,
   startOfDay,
   tripDays,
@@ -196,7 +197,10 @@ export default function SessionScreen() {
     setState(session ?? 'notFound');
     setParticipants(people);
     try {
-      const nextSlots = await listSlots(id);
+      // 만남 기간에서 너무 먼 일정(누가 일부러 넣은 2099년 같은 값)은 빼요 → utils/trip-days.ts
+      const nextSlots = session
+        ? (await listSlots(id)).filter((s) => inTripRange(session.meetAt, session.endDate, s))
+        : [];
       setSlots(nextSlots);
       setPicks(await listPicks(nextSlots.map((s) => s.id))); // 고른 장소는 일정 id가 있어야 찾을 수 있어요
       setPlanError(false);
@@ -644,7 +648,10 @@ export default function SessionScreen() {
   const session = state;
   const completed = session.completedAt !== null;
   // 확정·완료·만남 정보는 만든 사람만 (내 참여자 닉네임이 만든 사람과 같은지). 일정 고치기는 참여자 누구나
-  const isHost = participants.find((p) => p.id === myId)?.nickname === session.hostNickname;
+  // 닉네임이 아니라 로그인 이름표 id로 비교해요. (닉네임이 우연히 겹쳐도 다른 사람이 방장처럼 보이지 않게)
+  const isHost =
+    session.hostUserId !== null &&
+    participants.find((p) => p.id === myId)?.userId === session.hostUserId;
   // 확정되고 좌표가 있는 장소들 (시간 순서). 2곳 이상이면 "전체 루트" 버튼이 보여요.
   const routePoints: RoutePoint[] = slots.flatMap((s) =>
     s.confirmed?.coords ? [{ name: s.confirmed.name, ...s.confirmed.coords }] : [],
@@ -824,7 +831,7 @@ export default function SessionScreen() {
                     key={p.id}
                     nickname={p.nickname}
                     isMe={p.id === myId}
-                    isHost={p.nickname === session.hostNickname}
+                    isHost={p.userId === session.hostUserId}
                   />
                 ))}
                 {/* 친구가 이미 들어왔으면 초대 버튼은 작고 조용하게 */}

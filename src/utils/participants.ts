@@ -7,6 +7,7 @@ import { forgetParticipantId, loadParticipantId, saveParticipantId } from '@/uti
 export type Participant = {
   id: string;
   nickname: string;
+  userId: string; // 로그인 이름표 id (방장인지 가릴 때 닉네임 대신 이걸로 비교해요)
 };
 
 // 같은 만남에 같은 닉네임이 이미 있을 때 던지는 오류 (화면에서 "다른 닉네임을 써 주세요"라고 알려 주려고요)
@@ -18,7 +19,7 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
   const { data, error } = await supabase
     .from('participants')
     .insert({ session_id: sessionId, nickname })
-    .select('id, nickname') // 넣은 줄에서 id와 nickname만 돌려받아요
+    .select('id, nickname, user_id') // 넣은 줄에서 id, 닉네임, 이름표 id를 돌려받아요
     .single();
 
   if (error) {
@@ -29,13 +30,13 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
       if (error.message.includes('participants_session_user')) {
         const { data: me, error: findError } = await supabase
           .from('participants')
-          .select('id, nickname')
+          .select('id, nickname, user_id')
           .eq('session_id', sessionId)
           .eq('user_id', (await supabase.auth.getUser()).data.user?.id ?? '')
           .single();
         if (findError) throw findError;
         await saveParticipantId(sessionId, me.id);
-        return me;
+        return { id: me.id, nickname: me.nickname, userId: me.user_id };
       }
       throw new NicknameTakenError('이 만남에 같은 닉네임이 있어요. 다른 닉네임을 적어 주세요.');
     }
@@ -43,7 +44,7 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
   }
 
   await saveParticipantId(sessionId, data.id);
-  return data;
+  return { id: data.id, nickname: data.nickname, userId: data.user_id };
 }
 
 // 이 만남의 참여자 목록을 참여한 순서대로 불러와요.
@@ -51,12 +52,12 @@ export async function listParticipants(sessionId: string): Promise<Participant[]
   await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { data, error } = await supabase
     .from('participants')
-    .select('id, nickname')
+    .select('id, nickname, user_id')
     .eq('session_id', sessionId)
     .order('created_at'); // 먼저 참여한 사람부터
 
   if (error) throw error;
-  return data;
+  return data.map((p) => ({ id: p.id, nickname: p.nickname, userId: p.user_id }));
 }
 
 // 데이터베이스에서 "내가 참여한 만남"을 모두 찾아서 이 폰에 적어 둬요.

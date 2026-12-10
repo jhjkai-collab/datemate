@@ -24,6 +24,21 @@ export function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
+// 만남 기간에서 너무 먼 일정은 화면에서 빼요. (첫날 하루 전 ~ 마지막 날 이틀 뒤까지만)
+// 왜? 누가 일부러 2099년 같은 일정을 넣으면 타임라인 칸이 수백만 개가 돼서 앱이 멈춰요.
+// 데이터베이스(015 명령문)도 막지만, 예전에 들어간 값이 있을 수 있어서 화면에서도 한 번 더 걸러요.
+export function inTripRange<T extends { startAt: Date; endAt: Date }>(
+  meetAt: Date,
+  endDate: Date | null,
+  slot: T,
+): boolean {
+  const first = startOfDay(meetAt);
+  const last = startOfDay(endDate ?? meetAt);
+  const from = new Date(first.getFullYear(), first.getMonth(), first.getDate() - 1);
+  const to = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 3);
+  return slot.startAt >= from && slot.endAt <= to;
+}
+
 // 며칠짜리인지 (당일치기 = 1)
 export function dayCount(meetAt: Date, endDate: Date | null): number {
   if (!endDate) return 1;

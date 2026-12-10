@@ -12,6 +12,7 @@ type SessionRow = {
   id: string;
   created_at: string;
   host_nickname: string;
+  host_user_id?: string | null; // 만든 사람의 로그인 이름표 id
   title?: string | null; // 만남 제목 (007 명령문 전엔 없을 수 있어요)
   meet_at: string;
   end_date?: string | null; // 몇 박 며칠의 마지막 날 "2026-12-22" (012 명령문 전엔 없을 수 있어요)
@@ -26,6 +27,7 @@ type SessionRow = {
 export type Session = SessionDraft & {
   id: string;
   hostNickname: string;
+  hostUserId: string | null; // 방장 확인은 닉네임 말고 이걸로 해요 (닉네임은 겹치거나 바뀔 수 있어요)
   createdAt: Date;
   completedAt: Date | null; // 일정을 완료한 시각 (아직이면 null)
 };
@@ -36,6 +38,7 @@ function fromRow(row: SessionRow): Session {
     id: row.id,
     createdAt: new Date(row.created_at),
     hostNickname: row.host_nickname,
+    hostUserId: row.host_user_id ?? null,
     // 제목이 비어 있으면 날짜·지역으로 자동 제목을 만들어요
     title: row.title || autoTitle(new Date(row.meet_at), row.area),
     meetAt: new Date(row.meet_at),
