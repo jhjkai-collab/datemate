@@ -19,7 +19,7 @@ import { kakaoConnect } from '@/utils/kakao-actions';
 import { listJoinedSessionIds, loadNickname } from '@/utils/storage';
 
 // 처음 온 사람에게 보여 주는 "이렇게 써요" 3단계
-const STEPS = ['만남 만들기', '링크 보내기', '같이 고르기'];
+const STEPS = ['조건 고르기', '장소 추천', '같이 고르기'];
 
 // 카카오를 붙였는지 확인해요 (폰에 저장된 로그인 정보만 봐서 빨라요)
 async function checkKakao(): Promise<boolean> {

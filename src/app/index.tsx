@@ -186,7 +186,8 @@ export default function NicknameScreen() {
                   </View>
                   <ThemedText type="title">우리 만남,{'\n'}같이 정해요</ThemedText>
                   <ThemedText themeColor="textSecondary">
-                    밥·카페·놀거리를 링크 하나로 함께 골라요.
+                    날짜·지역·취향을 고르면 맛집·카페·놀거리를 추천해 드려요.{'\n'}링크 하나로
+                    친구와 같이 골라요.
                   </ThemedText>
                 </View>
 

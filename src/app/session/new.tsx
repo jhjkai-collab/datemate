@@ -19,11 +19,12 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
-import { showAlert } from '@/utils/dialog';
+import { askText, showAlert } from '@/utils/dialog';
 import { autoTitle, formatMeetAt, TITLE_MAX } from '@/utils/format';
 import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 import { createSession } from '@/utils/sessions';
-import { loadNickname } from '@/utils/storage';
+import { validateNickname } from '@/utils/nickname';
+import { loadNickname, saveNickname } from '@/utils/storage';
 
 // 처음에 보여 줄 날짜·시간: 오늘 저녁 7시. 이미 7시가 지났으면 내일 저녁 7시.
 function defaultMeetAt(): Date {
@@ -113,7 +114,13 @@ export default function NewSessionScreen() {
 
     setIsSaving(true);
     try {
-      const nickname = (await loadNickname()) ?? '';
+      // 닉네임이 없을 수 있어요: 카카오톡 안 브라우저는 사파리와 저장소가 따로라서,
+      // 사파리에서 정한 닉네임이 카톡에서는 없어요. 예전엔 빈 닉네임으로 저장하다 실패했어요.
+      const nickname = (await loadNickname()) ?? (await askNewNickname());
+      if (!nickname) {
+        setIsSaving(false);
+        return; // 취소했으면 아무것도 안 해요 (입력한 내용은 그대로 남아요)
+      }
       const saved = await createSession(draft, nickname);
       // 저장된 만남 화면으로 "바꿔치기". 그 화면에서 뒤로 가면 입력 화면이 아니라 홈으로 가요.
       router.replace(`/session/${saved.id}`);
@@ -128,6 +135,8 @@ export default function NewSessionScreen() {
       // 횟수 제한에 걸린 경우엔 데이터베이스가 보낸 안내 글을 그대로 보여 줘요
       const message = error instanceof Object && 'message' in error ? String(error.message) : '';
       if (message.includes('너무 많이')) showAlert('오늘은 더 만들 수 없어요', message);
+      // 데이터베이스가 "규칙에 안 맞아요"라고 한 경우 (예: 닉네임·지역 글자) → 그 안내를 그대로 보여 줘요
+      else if (/쓸 수|고를 수/.test(message)) showAlert('만남을 만들지 못했어요', message);
       else showAlert('만남을 만들지 못했어요', `인터넷 연결을 확인하고 다시 눌러 주세요.${detail}`);
       setIsSaving(false);
     }
@@ -422,3 +431,20 @@ const styles = StyleSheet.create({
   },
   status: { textAlign: 'center' },
 });
+
+// 닉네임이 없을 때 물어보고 저장해요. 규칙(한글·영문·숫자 2~10자)에 안 맞으면 다시 물어봐요.
+// 취소하면 null을 돌려줘요.
+async function askNewNickname(): Promise<string | null> {
+  let title = '만날 때 부를 닉네임을 정해 주세요';
+  for (;;) {
+    const input = await askText(title, '');
+    if (input === null) return null;
+    const name = input.trim();
+    const check = validateNickname(name);
+    if (check.ok) {
+      await saveNickname(name);
+      return name;
+    }
+    title = check.message; // 예: "2자 이상 적어 주세요."
+  }
+}
