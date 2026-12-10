@@ -83,5 +83,11 @@ export const Motion = {
 // 웹에서는 transform·opacity 애니메이션만 네이티브 드라이버를 못 써요. 화면마다 이 값을 써요.
 export const NATIVE_DRIVER = Platform.OS !== 'web';
 
+// 화면을 끌면 키보드를 내리는 기능 (스크롤 화면의 keyboardDismissMode)
+// 웹에서는 끕니다: 웹은 "스크롤이 조금이라도 움직이면" 키보드를 내려 버려요.
+// 안드로이드 크롬은 키보드가 올라올 때 입력칸이 보이게 화면을 스스로 스크롤해서,
+// 칸을 누르자마자 키보드가 다시 내려가 글자를 칠 수 없었어요. (안드로이드 닉네임 입력 안 됨 버그)
+export const KEYBOARD_DISMISS_MODE = Platform.OS === 'web' ? 'none' : 'on-drag';
+
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

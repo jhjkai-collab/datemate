@@ -21,7 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, FadeIn, PressableScale } from '@/components/ui-kit';
-import { Motion, NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
+import { Motion, NATIVE_DRIVER, Radius, Spacing, KEYBOARD_DISMISS_MODE } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { finishPendingLogin, loginWithKakao } from '@/lib/kakao-login';
@@ -170,7 +170,7 @@ export default function NicknameScreen() {
           <ScrollView
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
+            keyboardDismissMode={KEYBOARD_DISMISS_MODE}
             showsVerticalScrollIndicator={false}>
             {/* 화면 등장 애니메이션은 이 한 번만 써요 */}
             <FadeIn style={styles.flex}>

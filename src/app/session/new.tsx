@@ -14,7 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui-kit';
 import { AREA_MIN_LENGTH, TASTE_GROUPS } from '@/constants/session-options';
-import { NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
+import { NATIVE_DRIVER, Radius, Spacing, KEYBOARD_DISMISS_MODE } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -142,7 +142,7 @@ export default function NewSessionScreen() {
         style={styles.flex}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={KEYBOARD_DISMISS_MODE}
         automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic">
         {/* ① 날짜·시간: 처음부터 "저녁 7시"가 들어 있어서 바로 ✓예요. 바꾸고 싶을 때만 눌러요 */}

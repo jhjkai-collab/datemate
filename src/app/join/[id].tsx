@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Card, EmptyState, FadeIn, SectionHeader, softShadow } from '@/components/ui-kit';
-import { Motion, NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
+import { Motion, NATIVE_DRIVER, Radius, Spacing, KEYBOARD_DISMISS_MODE } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { formatMeetAt, formatTasteLines } from '@/utils/format';
@@ -189,7 +189,7 @@ export default function JoinScreen() {
           { paddingBottom: Math.max(insets.bottom, Spacing.four) },
         ]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={KEYBOARD_DISMISS_MODE}
         automaticallyAdjustKeyboardInsets>
         {/* 화면 전체가 한 번만 살짝 떠오르며 나타나요 (초대장을 여는 느낌) */}
         <FadeIn style={styles.stack}>
