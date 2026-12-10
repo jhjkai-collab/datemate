@@ -27,7 +27,8 @@ export type TasteId =
 // 세션 만들기 화면에서 사용자가 입력하는 내용 전체
 export type SessionDraft = {
   title: string; // 만남 제목 (비워 두면 날짜·지역으로 자동 제목)
-  meetAt: Date; // 만나는 날짜·시간
+  meetAt: Date; // 만나는 날짜·시간 (몇 박 며칠이면 첫날 만나는 시각)
+  endDate: Date | null; // 몇 박 며칠일 때 마지막 날 (그날 0시). 당일치기면 null
   area: string; // 지역 (예: "강남역")
   tastes: TasteId[]; // 고른 취향 전부 (밥·카페·놀거리 섞여 있어도 돼요). TasteId[] 는 "TasteId 여러 개를 담은 목록"
 };

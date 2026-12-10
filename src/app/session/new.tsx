@@ -9,7 +9,7 @@ import { Animated, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/chip';
-import { DateTimeField } from '@/components/date-time-field';
+import { TripDateField } from '@/components/trip-date-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui-kit';
@@ -21,6 +21,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { showAlert } from '@/utils/dialog';
 import { autoTitle, formatMeetAt, TITLE_MAX } from '@/utils/format';
+import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 import { createSession } from '@/utils/sessions';
 import { loadNickname } from '@/utils/storage';
 
@@ -43,6 +44,7 @@ export default function NewSessionScreen() {
 
   // 화면이 기억하는 입력값들. <...> 안은 TypeScript에게 "이 칸에는 이런 값만 들어가"라고 알려 주는 부분이에요.
   const [meetAt, setMeetAt] = useState<Date>(defaultMeetAt);
+  const [endDate, setEndDate] = useState<Date | null>(null); // 몇 박 며칠이면 마지막 날, 당일치기면 null
   const [title, setTitle] = useState(''); // 만남 제목 (선택)
   const [area, setArea] = useState('');
   const [tastes, setTastes] = useState<TasteId[]>([]); // 처음엔 빈 목록
@@ -73,7 +75,10 @@ export default function NewSessionScreen() {
   } else if (tastes.length === 0) {
     status = '뭐 할지 하나 이상 골라 주세요.';
   } else {
-    status = `✅ ${formatMeetAt(meetAt)} · ${trimmedArea}`;
+    // 몇 박 며칠이면 "12/20 (토) ~ 12/22 (월) · 2박 3일", 당일치기면 날짜·시각
+    status = endDate
+      ? `✅ ${formatTripRange(meetAt, endDate)} · ${formatTripLength(meetAt, endDate)} · ${trimmedArea}`
+      : `✅ ${formatMeetAt(meetAt)} · ${trimmedArea}`;
   }
 
   // 입력칸 테두리 색: 오류면 빨강, 누르고 있으면 주인공 색, 아니면 얇은 기본 테두리
@@ -101,6 +106,7 @@ export default function NewSessionScreen() {
     const draft: SessionDraft = {
       title,
       meetAt,
+      endDate,
       area: trimmedArea,
       tastes,
     };
@@ -141,8 +147,15 @@ export default function NewSessionScreen() {
         contentInsetAdjustmentBehavior="automatic">
         {/* ① 날짜·시간: 처음부터 "저녁 7시"가 들어 있어서 바로 ✓예요. 바꾸고 싶을 때만 눌러요 */}
         <Step number={1} done title="언제 만나요?">
-          {/* 아이폰은 기본 달력, 웹은 브라우저 날짜 입력칸 (components/date-time-field) */}
-          <DateTimeField value={meetAt} onChange={setMeetAt} />
+          {/* 당일치기는 날짜·시간 하나, 1박 이상은 가는 날·오는 날 달력 (components/trip-date-field) */}
+          <TripDateField
+            meetAt={meetAt}
+            endDate={endDate}
+            onChange={(nextMeetAt, nextEnd) => {
+              setMeetAt(nextMeetAt);
+              setEndDate(nextEnd);
+            }}
+          />
         </Step>
 
         {/* ② 지역 */}

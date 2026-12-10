@@ -28,11 +28,13 @@ import {
   View,
 } from 'react-native';
 
+import { DayPager } from '@/components/day-pager';
 import { PullRing } from '@/components/pull-ring';
 import { SlotEditor } from '@/components/slot-editor';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Timeline } from '@/components/timeline';
+import { WhenWhereSheet, type WhenWhere } from '@/components/when-where-sheet';
 import { alpha, Button, Card, EmptyState, FadeIn, SectionHeader } from '@/components/ui-kit';
 import { SLOT_KINDS } from '@/constants/slot-kinds';
 import { Radius, Spacing } from '@/constants/theme';
@@ -45,6 +47,7 @@ import {
   addSlot,
   confirmSlot,
   deleteSlot,
+  moveSlots,
   resizeSlot,
   listPicks,
   listSlots,
@@ -52,7 +55,18 @@ import {
   setCompleted,
   summarize,
 } from '@/utils/plan';
-import { getSession, updateTitle, type Session } from '@/utils/sessions';
+import { getSession, updateTitle, updateWhenWhere, type Session } from '@/utils/sessions';
+import {
+  dayIndexOf,
+  dayOrigin,
+  EARLIEST_HOUR,
+  formatTripLength,
+  formatTripRange,
+  slotsOfDay,
+  startOfDay,
+  tripDays,
+  type TripDay,
+} from '@/utils/trip-days';
 import type { RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
 import { askConfirm, askText, showAlert } from '@/utils/dialog';
@@ -64,7 +78,6 @@ import {
   formatClock,
   maxStepsFrom,
   overlaps,
-  pointIndex,
   pointTime,
   slotSteps,
 } from '@/utils/timeline';
@@ -81,7 +94,7 @@ function errorDetail(error: unknown): string {
 }
 
 // 만나는 날까지 며칠 남았는지를 뱃지 글자로 바꿔요. 예) "D-3", "내일 만나요", "오늘 만나요", "지난 만남"
-function dDay(meetAt: Date): { label: string; past: boolean } {
+function dDay(meetAt: Date, endDate: Date | null): { label: string; past: boolean } {
   const today = new Date();
   today.setHours(0, 0, 0, 0); // 시각은 빼고 날짜만 비교해요
   const day = new Date(meetAt);
@@ -90,6 +103,12 @@ function dDay(meetAt: Date): { label: string; past: boolean } {
   if (diff > 1) return { label: `D-${diff}`, past: false };
   if (diff === 1) return { label: '내일 만나요', past: false };
   if (diff === 0) return { label: '오늘 만나요', past: false };
+  // 몇 박 며칠: 첫날은 지났지만 마지막 날이 안 지났으면 "여행 N일차"
+  if (endDate) {
+    const last = new Date(endDate);
+    last.setHours(0, 0, 0, 0);
+    if (last >= today) return { label: `여행 ${1 - diff}일차`, past: false };
+  }
   return { label: '지난 만남', past: true };
 }
 
@@ -145,7 +164,11 @@ export default function SessionScreen() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [planError, setPlanError] = useState(false); // 일정 표를 못 불러왔는지 (004 명령문 실행 전 등)
-  const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 시간 점 번호
+  const [editingAt, setEditingAt] = useState<Date | null>(null); // 일정 넣기 창을 연 시각 (닫혀 있으면 null)
+  const [editingWhen, setEditingWhen] = useState(false); // 언제·어디서 고치기 창이 열렸는지
+  // 몇 박 며칠: 지금 보는 날(0 = 1일차)과, 날마다 "더 이른 시간 보기"로 앞당긴 시간 수
+  const [day, setDay] = useState(0);
+  const [earlier, setEarlier] = useState<Record<number, number>>({});
   const [resizing, setResizing] = useState<Slot | null>(null); // 길이 바꾸기 창을 연 일정
   const [refreshing, setRefreshing] = useState(false);
   // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
@@ -274,13 +297,13 @@ export default function SessionScreen() {
   }
 
   // 일정 넣기 창에서 "…일정 넣기"를 눌렀을 때
-  function handleAddSlot(session: Session, kind: SlotKind, steps: number) {
-    if (editingIndex === null) return;
-    if (overlaps(session.meetAt, slots, editingIndex, steps)) {
+  function handleAddSlot(kind: SlotKind, steps: number) {
+    if (editingAt === null) return;
+    if (overlaps(editingAt, slots, 0, steps)) {
       showAlert('다른 일정과 겹쳐요', '시간을 줄이거나 다른 시간에 넣어 주세요.');
       return;
     }
-    const startAt = pointTime(session.meetAt, editingIndex);
+    const startAt = editingAt;
     const endAt = pointTime(startAt, steps); // 시작에서 steps칸(30분씩) 뒤
     saveAndReload(() => addSlot(id, startAt, endAt, kind), '일정을 넣지 못했어요');
   }
@@ -342,9 +365,9 @@ export default function SessionScreen() {
   }
 
   // 이 일정이 늘어날 수 있는 최대 칸 수 (자기 자신은 빼고, 다음 일정 전까지)
-  function maxStepsFor(meetAt: Date, slot: Slot): number {
+  function maxStepsFor(slot: Slot): number {
     const others = slots.filter((s) => s.id !== slot.id);
-    return maxStepsFrom(meetAt, others, pointIndex(meetAt, slot.startAt));
+    return maxStepsFrom(slot.startAt, others, 0);
   }
 
   async function handleDelete(slot: Slot) {
@@ -359,15 +382,47 @@ export default function SessionScreen() {
 
   // 확정된 일정을 한 번에 공유: "19:00 🍽️ 농민백암순대" 같은 줄을 카톡 등으로 보내요.
   async function handleShareSummary(session: Session) {
-    const lines = slots
-      .filter((slot) => slot.confirmed)
-      .map(
-        (slot) =>
-          `${formatClock(slot.startAt)} ${SLOT_KINDS[slot.kind].emoji} ${slot.confirmed!.name}`,
-      );
+    const line = (slot: Slot) =>
+      `${formatClock(slot.startAt)} ${SLOT_KINDS[slot.kind].emoji} ${slot.confirmed!.name}`;
+    const confirmed = slots.filter((slot) => slot.confirmed);
+    const days = tripDays(session.meetAt, session.endDate);
+    // 당일치기: 줄만 / 몇 박 며칠: "[1일차 12/20 (토)]" 머리 아래에 그날 줄들
+    const body =
+      days.length === 1
+        ? confirmed.map(line).join('\n')
+        : days
+            .map((d) => {
+              const dayLines = slotsOfDay(session.meetAt, confirmed, d.index, days.length).map(
+                line,
+              );
+              return dayLines.length ? `[${d.label} ${d.dateLabel}]\n${dayLines.join('\n')}` : '';
+            })
+            .filter(Boolean)
+            .join('\n\n');
+    const when =
+      days.length === 1
+        ? formatMeetAt(session.meetAt)
+        : `${formatTripRange(session.meetAt, session.endDate)} · ${formatTripLength(session.meetAt, session.endDate)}`;
     const url = Linking.createURL(`/session/${session.id}`);
-    await shareText(
-      `✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${lines.join('\n')}\n\n${url}`,
+    await shareText(`✨ ${session.title}\n📅 ${when}\n📍 ${session.area}\n\n${body}\n\n${url}`);
+  }
+
+  // 언제·어디서 고치기 (만든 사람만). 날짜가 바뀌면 이미 넣은 일정도 같은 날수만큼 옮겨요.
+  async function handleWhenWhere(session: Session, next: WhenWhere) {
+    const moveDays = Math.round(
+      (startOfDay(next.meetAt).getTime() - startOfDay(session.meetAt).getTime()) / 86_400_000,
+    );
+    // Date 계산으로 날짜만 옮기면 서머타임 같은 날도 시각이 그대로예요
+    const deltaMs = moveDays * 86_400_000;
+    setDay(0); // 날짜 수가 바뀔 수 있어서 1일차부터 다시 봐요
+    setEarlier({});
+    saveAndReload(
+      async () => {
+        await updateWhenWhere(id, next);
+        await moveSlots(slots, deltaMs);
+      },
+      '언제·어디서를 바꾸지 못했어요',
+      '\n(개발용: Supabase에 012 명령문을 실행했는지 확인해 주세요)',
     );
   }
 
@@ -518,7 +573,7 @@ export default function SessionScreen() {
     isHost,
     hostNickname: session.hostNickname,
   });
-  const dday = dDay(session.meetAt);
+  const dday = dDay(session.meetAt, session.endDate);
   const tasteLines = formatTasteLines(session.tastes);
 
   // "일정 완료하기"는 다 확정됐을 때만 주인공(primary), 아니면 테두리 버튼으로 조용히 맨 아래에
@@ -611,12 +666,33 @@ export default function SessionScreen() {
 
           {/* 한눈에 보는 만남 정보: 언제 / 어디서 / 누구랑 */}
           <Card style={styles.facts}>
-            <Fact icon="📅" label="언제">
-              <ThemedText style={styles.factValue}>{formatMeetAt(session.meetAt)}</ThemedText>
+            <Fact
+              icon="📅"
+              label={
+                session.endDate
+                  ? `언제 · ${formatTripLength(session.meetAt, session.endDate)}`
+                  : '언제'
+              }>
+              <ThemedText style={styles.factValue}>
+                {session.endDate
+                  ? `${formatTripRange(session.meetAt, session.endDate)}\n첫날 ${formatClock(session.meetAt)}`
+                  : formatMeetAt(session.meetAt)}
+              </ThemedText>
             </Fact>
             <Fact icon="📍" label="어디서">
               <ThemedText style={styles.factValue}>{session.area}</ThemedText>
             </Fact>
+            {/* 만든 사람만: 언제·어디서 고치기 */}
+            {isHost && !completed && (
+              <Button
+                size="sm"
+                variant="outline"
+                icon="✏️"
+                label="언제·어디서 고치기"
+                onPress={() => setEditingWhen(true)}
+                style={styles.selfStart}
+              />
+            )}
             <Fact icon="👥" label={`누구랑 (${participants.length}명)`}>
               <View style={styles.people}>
                 {participants.map((p) => (
@@ -705,25 +781,66 @@ export default function SessionScreen() {
             />
           </Card>
         ) : (
-          <Timeline
-            meetAt={session.meetAt}
-            area={session.area}
-            tastes={session.tastes}
-            slots={slots}
-            picks={picks}
-            participants={participants}
-            myId={myId}
-            isHost={isHost}
-            completed={completed}
-            extraHours={extraHours}
-            onAddAt={setEditingIndex}
-            onPick={handlePick}
-            onConfirm={handleConfirm}
-            onDelete={handleDelete}
-            onResize={handleResize}
-            onEditTime={setResizing}
-            maxStepsFor={(slot) => maxStepsFor(session.meetAt, slot)}
-          />
+          (() => {
+            // 하루치 타임라인을 그려요. 당일치기면 하루만, 몇 박 며칠이면 일차 카드마다 하나씩.
+            const days = tripDays(session.meetAt, session.endDate);
+            const renderDay = (d: TripDay) => {
+              const daySlots = slotsOfDay(session.meetAt, slots, d.index, days.length);
+              const origin = dayOrigin(session.meetAt, d, daySlots, earlier[d.index] ?? 0);
+              // 2일차부터: 아침 9시보다 더 이른 시간도 볼 수 있게 (새벽 5시까지)
+              const canEarlier = d.index > 0 && !completed && origin.getHours() > EARLIEST_HOUR;
+              return (
+                <View style={styles.dayBody}>
+                  {canEarlier && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      label="↑ 더 이른 시간 보기"
+                      onPress={() =>
+                        setEarlier((prev) => ({ ...prev, [d.index]: (prev[d.index] ?? 0) + 2 }))
+                      }
+                      style={styles.selfStart}
+                    />
+                  )}
+                  <Timeline
+                    meetAt={origin}
+                    area={session.area}
+                    tastes={session.tastes}
+                    slots={daySlots}
+                    picks={picks}
+                    participants={participants}
+                    myId={myId}
+                    isHost={isHost}
+                    completed={completed}
+                    extraHours={extraHours}
+                    onAddAt={(index) => setEditingAt(pointTime(origin, index))}
+                    onPick={handlePick}
+                    onConfirm={handleConfirm}
+                    onDelete={handleDelete}
+                    onResize={handleResize}
+                    onEditTime={setResizing}
+                    maxStepsFor={maxStepsFor}
+                  />
+                </View>
+              );
+            };
+            if (days.length === 1) return renderDay(days[0]);
+            const current = Math.min(day, days.length - 1);
+            return (
+              <DayPager
+                days={days}
+                current={current}
+                onChange={setDay}
+                counts={days.map(
+                  (d) =>
+                    slots.filter(
+                      (s) => dayIndexOf(session.meetAt, s.startAt, days.length) === d.index,
+                    ).length,
+                )}
+                renderDay={renderDay}
+              />
+            );
+          })()
         )}
 
         {/* ── 3. 아래 버튼: 주인공 버튼(primary)이 맨 위, 보조 버튼은 그 아래 ── */}
@@ -773,19 +890,29 @@ export default function SessionScreen() {
 
       {/* 일정 넣기 창 */}
       <SlotEditor
-        startAt={editingIndex === null ? null : pointTime(session.meetAt, editingIndex)}
-        maxSteps={editingIndex === null ? 1 : maxStepsFrom(session.meetAt, slots, editingIndex)}
-        onSubmit={(kind, steps) => handleAddSlot(session, kind, steps)}
-        onClose={() => setEditingIndex(null)}
+        startAt={editingAt}
+        maxSteps={editingAt === null ? 1 : maxStepsFrom(editingAt, slots, 0)}
+        onSubmit={handleAddSlot}
+        onClose={() => setEditingAt(null)}
       />
       {/* 길이 바꾸기 창 (일정 시간 글자를 눌렀을 때) */}
       <SlotEditor
         startAt={resizing ? resizing.startAt : null}
-        maxSteps={resizing ? maxStepsFor(session.meetAt, resizing) : 1}
+        maxSteps={resizing ? maxStepsFor(resizing) : 1}
         fixedKind={resizing?.kind}
         initialSteps={resizing ? slotSteps(resizing) : undefined}
         onSubmit={(_kind, steps) => resizing && handleResize(resizing, steps)}
         onClose={() => setResizing(null)}
+      />
+      {/* 언제·어디서 고치기 창 (만든 사람만) */}
+      <WhenWhereSheet
+        value={
+          editingWhen
+            ? { meetAt: session.meetAt, endDate: session.endDate, area: session.area }
+            : null
+        }
+        onSubmit={(next) => handleWhenWhere(session, next)}
+        onClose={() => setEditingWhen(false)}
       />
     </ThemedView>
   );
@@ -901,6 +1028,7 @@ const styles = StyleSheet.create({
   },
   centerText: { textAlign: 'center' },
   selfStart: { alignSelf: 'flex-start' },
+  dayBody: { gap: Spacing.two },
   pressed: { opacity: 0.6 },
   content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: Spacing.five * 2 },
 

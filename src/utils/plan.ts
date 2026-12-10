@@ -254,3 +254,24 @@ export async function resizeSlot(slotId: string, endAt: Date): Promise<void> {
     .eq('id', slotId);
   if (error) throw error;
 }
+
+// 일정 여러 개를 같은 시간만큼 옮기기 (만난 날짜를 바꿨을 때. 만든 사람만, 012 명령문 필요)
+// deltaMs: 옮길 시간(밀리초). 예: 하루 뒤로 = 24 * 60 * 60 * 1000
+export async function moveSlots(slots: Slot[], deltaMs: number): Promise<void> {
+  if (deltaMs === 0 || slots.length === 0) return;
+  await ensureSignedIn();
+  // Promise.all: 여러 개를 한꺼번에 보내고 모두 끝날 때까지 기다려요
+  const results = await Promise.all(
+    slots.map((s) =>
+      supabase
+        .from('plan_slots')
+        .update({
+          start_at: new Date(s.startAt.getTime() + deltaMs).toISOString(),
+          end_at: new Date(s.endAt.getTime() + deltaMs).toISOString(),
+        })
+        .eq('id', s.id),
+    ),
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
+}

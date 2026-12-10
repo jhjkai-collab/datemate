@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 
 import { showAlert } from '@/utils/dialog';
 import { formatMeetAt } from '@/utils/format';
+import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 
 // 친구에게 보낼 초대 문구를 만들어요. 받은 사람이 "무슨 만남인지 + 뭘 하면 되는지"를 바로 알 수 있게요.
 // 예)
@@ -15,14 +16,22 @@ import { formatMeetAt } from '@/utils/format';
 // 링크를 누르고 닉네임만 정하면 바로 참여해요. 가입은 필요 없어요.
 // https://...
 export function inviteMessage(
-  session: { hostNickname: string; title: string; meetAt: Date; area: string },
+  session: {
+    hostNickname: string;
+    title: string;
+    meetAt: Date;
+    endDate?: Date | null;
+    area: string;
+  },
   url: string,
 ): string {
   return [
     `💌 ${session.hostNickname || '친구'}님이 만남에 초대했어요`, // 닉네임이 비어 있으면 "친구"
     '',
     `✨ ${session.title}`,
-    `📅 ${formatMeetAt(session.meetAt)}`,
+    session.endDate
+      ? `📅 ${formatTripRange(session.meetAt, session.endDate)} · ${formatTripLength(session.meetAt, session.endDate)}`
+      : `📅 ${formatMeetAt(session.meetAt)}`,
     `📍 ${session.area}`,
     '',
     '링크를 누르고 닉네임만 정하면 바로 참여해요. 가입은 필요 없어요.',

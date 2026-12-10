@@ -50,6 +50,7 @@ import type { Slot } from '@/types/plan';
 import { askConfirm, askText, showAlert } from '@/utils/dialog';
 import { listFavorites, removeFavorite, type Favorite } from '@/utils/favorites';
 import { daysFrom, formatDday, formatMeetAt, formatWeekday } from '@/utils/format';
+import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 import { validateNickname } from '@/utils/nickname';
 import { syncMyParticipations } from '@/utils/participants';
 import { listSlotsForSessions } from '@/utils/plan';
@@ -190,10 +191,10 @@ export default function MyScreen() {
   const list = Array.isArray(sessions) ? sessions : [];
   const upcoming = now
     ? list
-        .filter((s) => daysFrom(now, s.meetAt) >= 0)
+        .filter((s) => daysFrom(now, s.endDate ?? s.meetAt) >= 0) // 몇 박 며칠은 마지막 날까지 "다가오는"
         .sort((a, b) => a.meetAt.getTime() - b.meetAt.getTime())
     : [];
-  const past = now ? list.filter((s) => daysFrom(now, s.meetAt) < 0) : list;
+  const past = now ? list.filter((s) => daysFrom(now, s.endDate ?? s.meetAt) < 0) : list;
   const shownPast = showAllPast ? past : past.slice(0, PAST_PREVIEW);
   // 밀어서 지우기는 눈에 안 보이는 기능이라 한 줄로 알려 줘요 (웹은 ✕가 보여서 필요 없어요)
   const swipeHint = Platform.OS === 'web' ? undefined : '왼쪽으로 밀면 목록에서 지울 수 있어요';
@@ -564,7 +565,7 @@ function MeetingRow({
           disabled={removing}
           scaleTo={0.98} // 큰 카드는 살짝만 작아져요
           accessibilityRole="button"
-          accessibilityLabel={`${session.title}, ${formatMeetAt(session.meetAt)}, ${session.area}`}
+          accessibilityLabel={`${session.title}, ${session.endDate ? formatTripRange(session.meetAt, session.endDate) : formatMeetAt(session.meetAt)}, ${session.area}`}
           accessibilityHint="만남 화면을 열어요"
           // 화면 읽기 기능을 쓰는 사람은 밀기 대신 "동작" 메뉴로 지울 수 있어요
           accessibilityActions={[{ name: 'delete', label: '목록에서 지우기' }]}
@@ -585,8 +586,10 @@ function MeetingRow({
                   themeColor="textSecondary"
                   numberOfLines={1}
                   style={styles.shrink}>
-                  ({formatWeekday(session.meetAt)}) {formatClock(session.meetAt)} · 📍{' '}
-                  {session.area}
+                  {session.endDate
+                    ? `${formatTripLength(session.meetAt, session.endDate)} · ~${session.endDate.getMonth() + 1}/${session.endDate.getDate()}`
+                    : `(${formatWeekday(session.meetAt)}) ${formatClock(session.meetAt)}`}{' '}
+                  · 📍 {session.area}
                 </ThemedText>
               </View>
               <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>

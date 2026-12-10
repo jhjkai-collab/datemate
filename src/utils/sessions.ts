@@ -3,6 +3,7 @@ import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { autoTitle } from '@/utils/format';
+import { fromDateString, toDateString } from '@/utils/trip-days';
 import { joinSession } from '@/utils/participants';
 
 // 데이터베이스에 저장된 한 줄(행)의 모양.
@@ -13,6 +14,7 @@ type SessionRow = {
   host_nickname: string;
   title?: string | null; // 만남 제목 (007 명령문 전엔 없을 수 있어요)
   meet_at: string;
+  end_date?: string | null; // 몇 박 며칠의 마지막 날 "2026-12-22" (012 명령문 전엔 없을 수 있어요)
   area: string;
   tastes: TasteId[];
   // 일정 완료 시각. 완료 전이면 null (004 명령문을 실행하기 전엔 칸이 아예 없을 수도 있어서 ?:)
@@ -37,6 +39,7 @@ function fromRow(row: SessionRow): Session {
     // 제목이 비어 있으면 날짜·지역으로 자동 제목을 만들어요
     title: row.title || autoTitle(new Date(row.meet_at), row.area),
     meetAt: new Date(row.meet_at),
+    endDate: row.end_date ? fromDateString(row.end_date) : null,
     area: row.area,
     tastes: row.tastes,
     completedAt: row.completed_at ? new Date(row.completed_at) : null,
@@ -56,6 +59,8 @@ export async function createSession(draft: SessionDraft, hostNickname: string): 
       meet_at: draft.meetAt.toISOString(), // Date → "2026-12-08T10:00:00.000Z" 같은 글자
       area: draft.area,
       tastes: draft.tastes,
+      // 당일치기면 이 칸을 아예 안 보내요. (012 명령문을 아직 안 돌린 데이터베이스에서도 만들 수 있게)
+      ...(draft.endDate ? { end_date: toDateString(draft.endDate) } : {}),
     })
     .select() // 넣은 줄을 다시 돌려 달라고 해요 (자동으로 만들어진 id를 알기 위해)
     .single(); // 한 줄만 받을 거라고 알려 줘요
@@ -97,7 +102,10 @@ export async function listSessionsByIds(ids: string[]): Promise<Session[]> {
 
 // 초대 미리보기: 아직 참여하지 않은 사람도 링크(만남 id)만 알면 볼 수 있는 정보예요.
 // 보안 규칙상 참여 전에는 만남 표를 직접 못 읽어서, 데이터베이스 함수(get_invite)로 꼭 필요한 것만 받아요.
-export type Invite = Pick<Session, 'title' | 'hostNickname' | 'area' | 'meetAt' | 'tastes'>;
+export type Invite = Pick<
+  Session,
+  'title' | 'hostNickname' | 'area' | 'meetAt' | 'endDate' | 'tastes'
+>;
 
 export async function getInvite(id: string): Promise<Invite | null> {
   await ensureSignedIn();
@@ -110,6 +118,7 @@ export async function getInvite(id: string): Promise<Invite | null> {
     hostNickname: row.host_nickname,
     area: row.area,
     meetAt: new Date(row.meet_at),
+    endDate: row.end_date ? fromDateString(row.end_date) : null,
     tastes: row.tastes,
   };
 }
@@ -120,6 +129,24 @@ export async function updateTitle(id: string, title: string): Promise<void> {
   const { error } = await supabase
     .from('sessions')
     .update({ title: title.trim() || null })
+    .eq('id', id);
+  if (error) throw error;
+}
+
+// 언제·어디서 고치기 (만든 사람만. 데이터베이스 규칙이 확인해요. 012 명령문 필요)
+// endDate: 몇 박 며칠이면 마지막 날, 당일치기로 바꾸면 null
+export async function updateWhenWhere(
+  id: string,
+  change: { meetAt: Date; endDate: Date | null; area: string },
+): Promise<void> {
+  await ensureSignedIn();
+  const { error } = await supabase
+    .from('sessions')
+    .update({
+      meet_at: change.meetAt.toISOString(),
+      end_date: change.endDate ? toDateString(change.endDate) : null,
+      area: change.area.trim(),
+    })
     .eq('id', id);
   if (error) throw error;
 }

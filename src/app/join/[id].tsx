@@ -14,6 +14,7 @@ import { Motion, NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { formatMeetAt, formatTasteLines } from '@/utils/format';
+import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 import { NICKNAME_MAX_LENGTH, NICKNAME_MIN_LENGTH, validateNickname } from '@/utils/nickname';
 import { isJoined, joinSession, NicknameTakenError } from '@/utils/participants';
 import { getInvite, type Invite } from '@/utils/sessions';
@@ -209,7 +210,14 @@ export default function JoinScreen() {
           <Card tone="outline" style={[styles.card, softShadow(theme.shadow, 1)]}>
             <ThemedText type="heading">{session.title}</ThemedText>
             <View style={styles.infoList}>
-              <InfoRow icon="📅" text={formatMeetAt(session.meetAt)} />
+              <InfoRow
+                icon="📅"
+                text={
+                  session.endDate
+                    ? `${formatTripRange(session.meetAt, session.endDate)} · ${formatTripLength(session.meetAt, session.endDate)}`
+                    : formatMeetAt(session.meetAt)
+                }
+              />
               <InfoRow icon="📍" text={session.area} />
             </View>
             {tasteLines.length > 0 && (
