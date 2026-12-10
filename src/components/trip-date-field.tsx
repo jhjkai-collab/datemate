@@ -1,14 +1,15 @@
 // 📅 언제 만나요? — 당일치기 / 1박 이상을 고르고 날짜를 정하는 칸이에요.
 // - 당일치기: 달력에서 날짜 하나를 눌러요.
 // - 1박 이상: 항공권 예매처럼 달력에서 "가는 날" → "오는 날"을 차례로 눌러요.
-// 만나는 시각은 아래 가로로 넘기는 시간 칩(11:00~23:00, 30분 간격)에서 한 번 눌러 골라요.
+// 만나는 시각은 아래 시간 바퀴(time-wheel.tsx)를 옆으로 굴려 골라요. 00:00~23:30이 빙글빙글 이어져요.
 // (예전 ➖➕ 버튼은 22:00 → 12:00처럼 멀리 옮기려면 수십 번 눌러야 해서 바꿨어요)
 // 아이폰·안드로이드·컴퓨터 모두 똑같이 보이도록, 기기 기본 날짜 고르기 대신
 // React Native 부품만으로 직접 그렸어요. (예전에는 아이폰은 아이폰 달력, 웹은 브라우저 입력칸이라 달랐어요)
-import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { TimeWheel } from '@/components/time-wheel';
 import { PressableScale } from '@/components/ui-kit';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -22,15 +23,10 @@ type Props = {
 };
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-const STEP_MIN = 30; // 시간 칩 간격 (30분)
-const FIRST_HOUR = 11; // 시간 칩 시작 (11:00)
-const LAST_HOUR = 23; // 시간 칩 끝 (23:00)
+const STEP_MIN = 30; // 시간 칸 간격 (30분)
 
-// 시간 칩 목록: 하루 중 몇 분째인지 (11:00 = 660, 11:30 = 690, … 23:00 = 1380)
-const CHIP_MINUTES = Array.from(
-  { length: ((LAST_HOUR - FIRST_HOUR) * 60) / STEP_MIN + 1 },
-  (_, i) => FIRST_HOUR * 60 + i * STEP_MIN,
-);
+// 하루의 30분 칸 전부: 하루 중 몇 분째 (00:00 = 0, 00:30 = 30, … 23:30 = 1410)
+const CHIP_MINUTES = Array.from({ length: (24 * 60) / STEP_MIN }, (_, i) => i * STEP_MIN);
 
 export function TripDateField({ meetAt, endDate, onChange }: Props) {
   const theme = useTheme();
@@ -139,7 +135,7 @@ export function TripDateField({ meetAt, endDate, onChange }: Props) {
       {/* 만나는 시각 (1박 이상이면 첫날): 가로로 넘기는 시간 칩 */}
       <View style={styles.timeBlock}>
         <ThemedText type="smallBold">{isTrip ? '첫날 만나는 시간' : '만나는 시간'}</ThemedText>
-        <TimeChips meetAt={meetAt} onPick={pickTime} />
+        <TimeWheel meetAt={meetAt} onPick={pickTime} />
       </View>
     </View>
   );
@@ -160,92 +156,6 @@ function firstFutureChip(day: Date): Date | null {
     if (time > now) return time;
   }
   return null;
-}
-
-const CHIP_WIDTH = 72; // 칩 하나 너비
-const CHIP_GAP = Spacing.two; // 칩 사이 틈
-
-// ⏰ 가로로 넘기는 시간 칩. 고른 시간이 처음에 가운데 오도록 스크롤해 둬요.
-// - 오늘이면 이미 지난 시간은 흐리게, 누를 수 없게 해요.
-// - 고른 시간이 칩 범위 밖(예: 예전에 10:00으로 만든 만남)이면 그 시간도 칩으로 끼워 보여 줘요.
-function TimeChips({ meetAt, onPick }: { meetAt: Date; onPick: (minuteOfDay: number) => void }) {
-  const theme = useTheme();
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const viewWidth = useRef(0); // 칩 줄이 화면에서 차지하는 너비
-  const contentWidth = useRef(0); // 칩 전체를 늘어놓은 너비
-  const centered = useRef(false); // 처음 한 번만 가운데로 옮겨요 (그다음엔 손가락이 둔 곳 그대로)
-
-  function centerOnce() {
-    if (centered.current || !viewWidth.current || !contentWidth.current) return;
-    centered.current = true;
-    const x = centerOffset(viewWidth.current);
-    const go = () => scrollRef.current?.scrollTo({ x, animated: false });
-    go();
-    // 웹에서는 화면이 막 나타나는 중이라 첫 번째 옮기기가 무시될 때가 있어서, 그림이 다 그려진 뒤 한 번 더 옮겨요
-    requestAnimationFrame(go);
-    setTimeout(go, 150);
-  }
-
-  const selected = meetAt.getHours() * 60 + meetAt.getMinutes();
-  const minutes = CHIP_MINUTES.includes(selected)
-    ? CHIP_MINUTES
-    : [...CHIP_MINUTES, selected].sort((x, y) => x - y);
-  const now = new Date();
-
-  // 고른 칩이 가운데 오는 스크롤 위치
-  function centerOffset(width: number): number {
-    const index = minutes.indexOf(selected);
-    const chipCenter = index * (CHIP_WIDTH + CHIP_GAP) + CHIP_WIDTH / 2;
-    return Math.max(0, chipCenter - width / 2);
-  }
-
-  return (
-    <ScrollView
-      ref={scrollRef}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.chipRow}
-      // 칩 줄의 너비(onLayout)와 칩들이 다 그려진 뒤(onContentSizeChange)를 둘 다 알아야
-      // 가운데로 옮길 수 있어요. 웹에서는 칩이 그려지기 전에 옮기면 무시돼서, 둘 다 준비됐을 때 옮겨요.
-      onLayout={(event) => {
-        viewWidth.current = event.nativeEvent.layout.width;
-        centerOnce();
-      }}
-      onContentSizeChange={(width) => {
-        contentWidth.current = width;
-        centerOnce();
-      }}
-      accessibilityLabel="만나는 시간 고르기">
-      {minutes.map((minute) => {
-        const on = minute === selected;
-        const past = atMinute(meetAt, minute) < now; // 오늘의 이미 지난 시각
-        const label = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-        return (
-          <PressableScale
-            key={minute}
-            onPress={() => onPick(minute)}
-            disabled={past && !on}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on, disabled: past && !on }}
-            accessibilityLabel={`${label}${on ? ', 고름' : ''}`}
-            style={[
-              styles.chip,
-              {
-                backgroundColor: on ? theme.accent : theme.backgroundElement,
-                borderColor: on ? theme.accent : theme.border,
-              },
-              past && !on && styles.chipPast,
-            ]}>
-            <ThemedText
-              type="smallBold"
-              style={[styles.chipText, { color: on ? theme.onAccent : theme.text }]}>
-              {label}
-            </ThemedText>
-          </PressableScale>
-        );
-      })}
-    </ScrollView>
-  );
 }
 
 // 요약 줄의 "가는 날 / 오는 날" 한쪽
@@ -454,16 +364,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   timeBlock: { gap: Spacing.two },
-  // 화면 양 끝까지 넘겨 볼 수 있게, 바깥 여백만큼 칩 줄 안쪽에도 여백을 둬요
-  chipRow: { gap: CHIP_GAP, paddingVertical: Spacing.one },
-  chip: {
-    width: CHIP_WIDTH,
-    height: 44, // 손가락으로 누르기 좋은 최소 크기
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipPast: { opacity: 0.35 },
-  chipText: { fontVariant: ['tabular-nums'] },
 });
