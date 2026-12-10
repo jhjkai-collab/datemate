@@ -1,7 +1,13 @@
 // 만남에 참여하고, 참여자 목록을 불러오는 함수들이에요. (6번 기능)
 import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { forgetParticipantId, loadParticipantId, saveParticipantId } from '@/utils/storage';
+import {
+  forgetParticipantId,
+  hideSessionLocally,
+  loadHidden,
+  loadParticipantId,
+  saveParticipantId,
+} from '@/utils/storage';
 
 // 앱에서 쓰는 참여자 한 명의 모양
 export type Participant = {
@@ -67,12 +73,43 @@ export async function syncMyParticipations(): Promise<void> {
   const { data: auth } = await supabase.auth.getSession();
   const userId = auth.session?.user.id;
   if (!userId) return;
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('participants')
-    .select('id, session_id')
+    .select('id, session_id, hidden_at')
     .eq('user_id', userId);
-  if (error) throw error;
+  if (error) {
+    // 016 명령문 전이라 hidden_at 칸이 없으면: 예전처럼 지운 표시 없이 불러와요
+    const old = await supabase.from('participants').select('id, session_id').eq('user_id', userId);
+    if (old.error) throw old.error;
+    data = old.data.map((row) => ({ ...row, hidden_at: null }));
+    error = null;
+  }
+  if (!data) return;
   await Promise.all(data.map((row) => saveParticipantId(row.session_id, row.id)));
+  // 예전에 이 기기에서만 지운 만남은 계정에도 남겨요 (한 번만 올라가면 돼요)
+  const localHidden = await loadHidden();
+  await Promise.all(
+    data
+      .filter((row) => !row.hidden_at && localHidden.includes(row.session_id))
+      .map((row) => supabase.rpc('hide_session', { sid: row.session_id })),
+  );
+  // 다른 기기에서 목록에서 지운 만남은 이 기기에서도 숨겨요
+  await Promise.all(
+    data.filter((row) => row.hidden_at).map((row) => hideSessionLocally(row.session_id)),
+  );
+}
+
+// 목록에서 지우기: 이 기기에 적어 두고(바로 반영), 데이터베이스의 내 참여 기록에도 남겨요(다른 기기에서도 안 보이게).
+// 데이터베이스 쪽이 실패해도(016 명령문 전 등) 이 기기에서는 지워져요.
+export async function hideSession(sessionId: string): Promise<void> {
+  await hideSessionLocally(sessionId);
+  try {
+    await ensureSignedIn();
+    const { error } = await supabase.rpc('hide_session', { sid: sessionId });
+    if (error) throw error;
+  } catch (error) {
+    console.warn('지운 만남을 계정에 기억하지 못했어요 (이 기기에서는 지워졌어요):', error);
+  }
 }
 
 // 이 만남에서 내 참여자 id를 찾아요. 폰에 없으면 데이터베이스에서 찾아보고, 찾으면 폰에 적어 둬요.

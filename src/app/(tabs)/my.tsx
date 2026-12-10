@@ -8,14 +8,7 @@
 // 가입 = 카카오 계정 붙이기 (lib/kakao-login.ts). 기기를 바꾸면 맨 아래 "카카오로 로그인"으로 기록을 되찾아요.
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Animated,
-  Easing,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { FavoriteList } from '@/components/favorite-list';
@@ -49,13 +42,12 @@ import { listFavorites, removeFavorite, type Favorite } from '@/utils/favorites'
 import { daysFrom, formatDday, formatMeetAt, formatWeekday } from '@/utils/format';
 import { formatTripLength, formatTripRange } from '@/utils/trip-days';
 import { validateNickname } from '@/utils/nickname';
-import { syncMyParticipations } from '@/utils/participants';
+import { hideSession, syncMyParticipations } from '@/utils/participants';
 import { listSlotsForSessions } from '@/utils/plan';
 import { listSessionsByIds, type Session } from '@/utils/sessions';
 import {
   addHistoryRevisit,
   dismissSignupBanner,
-  hideSession,
   listJoinedSessionIds,
   loadNickname,
   shouldShowSignupBanner,
@@ -124,7 +116,7 @@ export default function MyScreen() {
   async function handleHide(session: Session): Promise<boolean> {
     const ok = await askConfirm({
       title: '이 만남을 목록에서 지울까요?',
-      message: `${session.title}\n내 목록에서만 사라지고, 친구들 화면에는 그대로 남아요.`,
+      message: `${session.title}\n내 목록에서만 사라지고(다른 기기에서도), 친구들 화면에는 그대로 남아요.`,
       okText: '지우기',
       destructive: true,
     });

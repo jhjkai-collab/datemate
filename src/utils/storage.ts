@@ -79,12 +79,13 @@ export async function forgetAllParticipantIds(): Promise<void> {
 // 참여 정보는 남겨 두니까, 링크로 다시 들어가면 바로 열려요.
 const HIDDEN_KEY = 'datemate:hiddenSessions';
 
-async function loadHidden(): Promise<string[]> {
+export async function loadHidden(): Promise<string[]> {
   const raw = await AsyncStorage.getItem(HIDDEN_KEY);
   return raw ? (JSON.parse(raw) as string[]) : []; // JSON: 목록을 글자로 바꿔 저장하는 방법
 }
 
-export async function hideSession(sessionId: string): Promise<void> {
+// 이 기기의 "지운 만남" 목록에 넣어요. (계정에도 남기려면 participants.ts 의 hideSession을 쓰세요)
+export async function hideSessionLocally(sessionId: string): Promise<void> {
   const hidden = await loadHidden();
   if (!hidden.includes(sessionId)) hidden.push(sessionId);
   await AsyncStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
