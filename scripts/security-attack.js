@@ -2,7 +2,7 @@
 // 사용법: node scripts/security-attack.js  (C:/dev/datemate/app 의 .env 에서 공개 주소·공개 키만 읽어요. 키는 출력하지 않아요)
 const fs = require('fs');
 const path = require('path');
-const APP = 'C:/dev/datemate/app';
+const APP = path.join(__dirname, '..'); // 앱 폴더 (scripts 폴더의 한 칸 위)
 const { createClient } = require(path.join(APP, 'node_modules/@supabase/supabase-js'));
 
 const env = Object.fromEntries(

@@ -1,7 +1,7 @@
 // 015 추가 확인: 지역·제목·취향 따로 + 정상 사용은 그대로 되는지 (회귀 확인)
 const fs = require('fs');
 const path = require('path');
-const APP = 'C:/dev/datemate/app';
+const APP = path.join(__dirname, '..'); // 앱 폴더 (scripts 폴더의 한 칸 위)
 const { createClient } = require(path.join(APP, 'node_modules/@supabase/supabase-js'));
 const env = Object.fromEntries(
   fs.readFileSync(path.join(APP, '.env'), 'utf8').split(/\r?\n/).filter((l) => /^[A-Z_]+=/.test(l))
