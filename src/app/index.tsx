@@ -246,10 +246,10 @@ export default function NicknameScreen() {
                 </View>
               </View>
 
-              {/* ④ 카카오 로그인 (선택): 전에 가입했던 사람만 쓰면 돼요 */}
+              {/* ④ 카카오 로그인 (선택): 처음 쓰는 사람도, 전에 가입했던 사람도 누를 수 있어요 */}
               <View style={styles.kakaoArea}>
                 <ThemedText type="small" themeColor="textSecondary">
-                  전에 카카오로 가입했나요?
+                  카카오로 시작하면 폰을 바꿔도 기록이 남아요
                 </ThemedText>
                 <PressableScale
                   onPress={handleKakao}
