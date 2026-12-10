@@ -1,7 +1,7 @@
 // 만남에 참여하고, 참여자 목록을 불러오는 함수들이에요. (6번 기능)
 import { ensureSignedIn } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { loadParticipantId, saveParticipantId } from '@/utils/storage';
+import { forgetParticipantId, loadParticipantId, saveParticipantId } from '@/utils/storage';
 
 // 앱에서 쓰는 참여자 한 명의 모양
 export type Participant = {
@@ -96,4 +96,19 @@ export async function findMyParticipantId(sessionId: string): Promise<string | n
 // 내가 이 만남의 참여자인지 확인해요. 폰에 기억된 참여자 id가 있으면 참여한 거예요.
 export async function isJoined(sessionId: string): Promise<boolean> {
   return (await loadParticipantId(sessionId)) !== null;
+}
+
+// 만남에서 나가기 (만든 사람은 못 나가요. 데이터베이스 규칙이 막아요. 013 명령문 필요)
+// 내 참여 기록을 지우면, 내가 고른 장소도 데이터베이스가 함께 지워요.
+export async function leaveSession(sessionId: string, participantId: string): Promise<void> {
+  await ensureSignedIn();
+  // select(): 실제로 지워진 줄을 돌려받아요. 규칙에 막히면 오류 대신 "0줄"이 와서 그걸로 확인해요.
+  const { data, error } = await supabase
+    .from('participants')
+    .delete()
+    .eq('id', participantId)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('만남에서 나가지 못했어요 (권한 없음)');
+  await forgetParticipantId(sessionId);
 }

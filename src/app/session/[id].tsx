@@ -42,7 +42,12 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
 import { formatMeetAt, formatTasteLines, TITLE_MAX } from '@/utils/format';
-import { findMyParticipantId, listParticipants, type Participant } from '@/utils/participants';
+import {
+  findMyParticipantId,
+  leaveSession,
+  listParticipants,
+  type Participant,
+} from '@/utils/participants';
 import {
   addSlot,
   confirmSlot,
@@ -405,6 +410,32 @@ export default function SessionScreen() {
         : `${formatTripRange(session.meetAt, session.endDate)} · ${formatTripLength(session.meetAt, session.endDate)}`;
     const url = Linking.createURL(`/session/${session.id}`);
     await shareText(`✨ ${session.title}\n📅 ${when}\n📍 ${session.area}\n\n${body}\n\n${url}`);
+  }
+
+  // 만남에서 나가기 (만든 사람 말고 참여자만). 나가면 마이 탭으로 가요.
+  async function handleLeave() {
+    if (!myId) return;
+    const ok = await askConfirm({
+      title: '이 만남에서 나갈까요?',
+      message:
+        '내가 고른 장소도 함께 지워져요. 초대 링크로 다시 들어오면 언제든 다시 참여할 수 있어요.',
+      okText: '나가기',
+      destructive: true,
+    });
+    if (!ok) return;
+    busy.current = true;
+    try {
+      await leaveSession(id, myId);
+      router.replace('/my');
+    } catch (error) {
+      console.warn('만남 나가기 실패:', error);
+      showAlert(
+        '만남에서 나가지 못했어요',
+        `인터넷 연결을 확인하고 다시 해 주세요.${__DEV__ ? '\n(개발용: Supabase에 013 명령문을 실행했는지 확인해 주세요)' : ''}`,
+      );
+    } finally {
+      busy.current = false;
+    }
   }
 
   // 언제·어디서 고치기 (만든 사람만). 날짜가 바뀌면 이미 넣은 일정도 같은 날수만큼 옮겨요.
@@ -887,6 +918,17 @@ export default function SessionScreen() {
           // 웹은 화면 끝에서 더 당겨지지 않아서, 동그라미를 눌러도 늘어나게 했어요.
           <PullRing progress={pull} loading={extending} hours={EXTRA_HOURS} onPress={extendHours} />
         )}
+
+        {/* ── 5. 만남 나가기 (만든 사람은 나갈 수 없어서 참여자에게만 보여요). 실수로 누르지 않게 맨 아래에 작게 ── */}
+        {!isHost && myId && (
+          <Button
+            variant="ghost"
+            size="sm"
+            label="이 만남에서 나가기"
+            onPress={handleLeave}
+            style={styles.leave}
+          />
+        )}
       </ScrollView>
 
       {/* 일정 넣기 창 */}
@@ -1030,6 +1072,7 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   selfStart: { alignSelf: 'flex-start' },
   dayBody: { gap: Spacing.two },
+  leave: { alignSelf: 'center', marginTop: Spacing.four },
   pressed: { opacity: 0.6 },
   content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: Spacing.five * 2 },
 

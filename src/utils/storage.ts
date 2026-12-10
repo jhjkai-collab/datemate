@@ -116,3 +116,8 @@ export async function shouldShowSignupBanner(): Promise<boolean> {
 export async function dismissSignupBanner(): Promise<void> {
   await AsyncStorage.setItem(BANNER_DISMISSED_KEY, 'true');
 }
+
+// 만남에서 나갔을 때: 이 폰에 적어 둔 "이 만남의 내 참여자 id"를 지워요. (마이 탭 목록에서도 빠져요)
+export async function forgetParticipantId(sessionId: string): Promise<void> {
+  await AsyncStorage.removeItem(participantKey(sessionId));
+}
