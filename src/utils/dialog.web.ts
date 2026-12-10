@@ -1,8 +1,11 @@
-// 웹용 알림창·확인창이에요. 브라우저에 기본으로 있는 alert / confirm / prompt 를 써요.
-// (모양은 단순하지만 어디서나 동작해요. 예쁜 모양은 디자인 단계에서 바꿀 수 있어요)
+// 웹용 알림창·확인창이에요.
+// 예전에는 브라우저 기본 창(alert / confirm / prompt)을 썼는데, 모양이 앱과 어울리지 않고
+// "번호를 입력하세요"처럼 불편했어요. 이제 앱 디자인에 맞춘 창(components/dialog-host.web.tsx)으로 보여 줘요.
+// 함수 이름과 쓰는 방법은 아이폰용(dialog.ts)과 똑같아요.
+import { pushDialog } from '@/utils/dialog-store';
 
 export function showAlert(title: string, message?: string): void {
-  window.alert(message ? `${title}\n\n${message}` : title);
+  pushDialog({ kind: 'alert', title, message, resolve: () => {} });
 }
 
 export function askConfirm(options: {
@@ -11,19 +14,16 @@ export function askConfirm(options: {
   okText: string;
   destructive?: boolean;
 }): Promise<boolean> {
-  const text = options.message ? `${options.title}\n\n${options.message}` : options.title;
-  return Promise.resolve(window.confirm(text)); // 확인 = true, 취소 = false
+  // Promise: "나중에 답을 줄게"라는 약속. 창에서 버튼을 누르면 resolve(답)으로 약속을 지켜요.
+  return new Promise((resolve) => pushDialog({ kind: 'confirm', ...options, resolve }));
 }
 
-// 웹에서는 번호를 입력받아요. 예: "1. 카카오맵 / 2. 네이버지도 / 3. 구글지도"
+// 여러 선택지 중 하나 고르기 (예: 어느 지도로 열까요?). 이제 번호 대신 버튼을 눌러요.
 export function chooseOne(title: string, choices: { text: string; onPress: () => void }[]): void {
-  const list = choices.map((c, i) => `${i + 1}. ${c.text}`).join('\n');
-  const answer = window.prompt(`${title}\n\n${list}\n\n번호를 입력하세요`, '1');
-  const index = Number(answer) - 1;
-  choices[index]?.onPress(); // ?. : 잘못된 번호면 아무것도 안 해요
+  pushDialog({ kind: 'choose', title, choices, resolve: () => {} });
 }
 
-// 글자 입력받기. 브라우저 기본 입력창(prompt). 취소하면 null.
+// 글자 입력받기. 취소하면 null.
 export function askText(title: string, initial: string): Promise<string | null> {
-  return Promise.resolve(window.prompt(title, initial));
+  return new Promise((resolve) => pushDialog({ kind: 'text', title, initial, resolve }));
 }

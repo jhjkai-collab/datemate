@@ -2,15 +2,21 @@
 // 파일 이름의 [id] 는 "이 자리에 아무 값이나 올 수 있다"는 뜻이에요. (동적 경로)
 // 예: 주소가 /session/3f9c1e2a-... 이면 id = "3f9c1e2a-..." 가 돼요.
 //
+// 화면 순서 (위 → 아래)
+//  1) 머리: D-day 뱃지, 만남 제목(만든 사람은 눌러서 바꿔요), 언제·어디서·누구랑 카드
+//  2) 일정 짜기: 지금 할 일을 알려 주는 한 줄 안내 + 타임라인
+//  3) 아래 버튼: 상황에 맞는 주인공 버튼(primary) 하나 + 보조 버튼들
+//  4) 맨 아래 동그라미: 더 당기면 타임라인이 4시간 늘어나요
+//
 // 타임라인 사용법
 //  1) 만나는 시간부터 1시간 간격 점이 아래로 이어져요. 끝은 없고, "일정 완료" 전까지 계속 늘어나요.
 //  2) 점의 "＋ 일정 넣기" → 밥 / 카페·술 / 놀거리 + 몇 시간
-//  3) 칸마다 장소 카드를 좌우로 넘기며 각자 하나씩 골라요. 누가 뭘 골랐는지 서로 보여요.
-//  4) 확정은 따로: 만든 사람이 칸마다 "확정"을 눌러요. 다 정했으면 "일정 완료하기".
+//  3) 일정마다 장소 카드를 좌우로 넘기며 각자 하나씩 골라요. 누가 뭘 골랐는지 서로 보여요.
+//  4) 확정은 따로: 만든 사람이 일정마다 "확정"을 눌러요. 다 정했으면 "일정 완료하기".
 // 아직 참여하지 않은 사람이 이 화면에 오면 참여 화면(/join/id)으로 보내요.
 import * as Linking from 'expo-linking';
-import { Redirect, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -27,7 +33,9 @@ import { SlotEditor } from '@/components/slot-editor';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Timeline } from '@/components/timeline';
-import { Spacing } from '@/constants/theme';
+import { alpha, Button, Card, EmptyState, FadeIn, SectionHeader } from '@/components/ui-kit';
+import { SLOT_KINDS } from '@/constants/slot-kinds';
+import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot, SlotKind } from '@/types/plan';
 import type { Place } from '@/types/place';
@@ -63,12 +71,65 @@ import {
 import { supabase } from '@/lib/supabase';
 
 const PULL_DISTANCE = 90; // 이만큼(픽셀) 더 당겨야 동그라미가 다 차요
+const DAY_MS = 24 * 60 * 60 * 1000; // 하루를 밀리초(1/1000초)로
 
 // 개발 중에만 진짜 오류 내용을 붙여서 보여 줘요. (원인 찾기용)
 function errorDetail(error: unknown): string {
   return __DEV__ && error instanceof Object && 'message' in error
     ? `\n(${String(error.message)})`
     : '';
+}
+
+// 만나는 날까지 며칠 남았는지를 뱃지 글자로 바꿔요. 예) "D-3", "내일 만나요", "오늘 만나요", "지난 만남"
+function dDay(meetAt: Date): { label: string; past: boolean } {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0); // 시각은 빼고 날짜만 비교해요
+  const day = new Date(meetAt);
+  day.setHours(0, 0, 0, 0);
+  const diff = Math.round((day.getTime() - today.getTime()) / DAY_MS);
+  if (diff > 1) return { label: `D-${diff}`, past: false };
+  if (diff === 1) return { label: '내일 만나요', past: false };
+  if (diff === 0) return { label: '오늘 만나요', past: false };
+  return { label: '지난 만남', past: true };
+}
+
+// 지금 상황에 맞는 "다음에 할 일" 한 줄 안내. 긴 설명 대신 지금 필요한 한 가지만 말해요.
+function planHint(p: {
+  completed: boolean;
+  slots: Slot[];
+  picks: Pick[];
+  myId: string | null;
+  isHost: boolean;
+  hostNickname: string;
+}): { icon: string; text: string } {
+  const open = p.slots.filter((s) => !s.confirmed); // 아직 확정 안 된 일정들
+  if (p.completed) {
+    return {
+      icon: '✅',
+      text:
+        open.length < p.slots.length
+          ? '일정을 완료했어요. 친구들과 공유해 보세요.'
+          : '일정을 완료했어요.',
+    };
+  }
+  if (p.slots.length === 0) {
+    return { icon: '👇', text: '타임라인에서 원하는 시간을 눌러 첫 일정을 넣어 보세요.' };
+  }
+  // 확정 안 된 일정 중에 내가 아직 안 고른 게 있으면 → 고르기부터
+  const needMyPick = open.some(
+    (s) => !p.picks.some((pick) => pick.slotId === s.id && pick.participantId === p.myId),
+  );
+  if (needMyPick) {
+    return { icon: '👆', text: '장소 카드를 넘겨 보고 마음에 드는 곳을 골라 주세요.' };
+  }
+  if (open.length > 0) {
+    return p.isHost
+      ? { icon: '📌', text: '다 골랐으면 일정마다 장소를 확정해 주세요.' }
+      : { icon: '⏳', text: `${p.hostNickname}님이 확정하면 여기에 바로 보여요.` };
+  }
+  return p.isHost
+    ? { icon: '✅', text: '모두 확정했어요. 공유하거나 일정을 완료해 주세요.' }
+    : { icon: '✅', text: '모든 일정이 확정됐어요. 공유해서 같이 봐요.' };
 }
 
 export default function SessionScreen() {
@@ -84,7 +145,7 @@ export default function SessionScreen() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [planError, setPlanError] = useState(false); // 일정 표를 못 불러왔는지 (004 명령문 실행 전 등)
-  const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 칸 번호
+  const [editingIndex, setEditingIndex] = useState<number | null>(null); // 일정 넣기 창을 연 시간 점 번호
   const [resizing, setResizing] = useState<Slot | null>(null); // 길이 바꾸기 창을 연 일정
   const [refreshing, setRefreshing] = useState(false);
   // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
@@ -97,7 +158,7 @@ export default function SessionScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null); // 스크롤 화면 자체
   const touchStartY = useRef<number | null>(null); // 맨 아래에서 손가락을 댄 높이 (아니면 null)
 
-  // 만남 + 참여자 + 일정 칸 + 각자 고른 장소를 불러와요.
+  // 만남 + 참여자 + 일정 + 각자 고른 장소를 불러와요.
   const loadAll = useCallback(async () => {
     const [session, people] = await Promise.all([getSession(id), listParticipants(id)]);
     setState(session ?? 'notFound');
@@ -105,7 +166,7 @@ export default function SessionScreen() {
     try {
       const nextSlots = await listSlots(id);
       setSlots(nextSlots);
-      setPicks(await listPicks(nextSlots.map((s) => s.id))); // 고른 장소는 칸 id가 있어야 찾을 수 있어요
+      setPicks(await listPicks(nextSlots.map((s) => s.id))); // 고른 장소는 일정 id가 있어야 찾을 수 있어요
       setPlanError(false);
     } catch (error) {
       console.warn('일정 불러오기 실패:', error);
@@ -113,23 +174,25 @@ export default function SessionScreen() {
     }
   }, [id]);
 
-  // 화면이 열리면: 내가 참여했는지 확인 → 전부 불러오기
-  useEffect(() => {
-    (async () => {
-      try {
-        const me = await findMyParticipantId(id); // 폰에 없으면 데이터베이스에서도 찾아봐요
-        if (!me) {
-          setState('notJoined');
-          return;
-        }
-        setMyId(me);
-        await loadAll();
-      } catch (error) {
-        console.warn('만남 불러오기 실패:', error);
-        setState('error');
+  // 화면을 열 때(그리고 "다시 불러오기"를 누를 때): 내가 참여했는지 확인 → 전부 불러오기
+  const openSession = useCallback(async () => {
+    try {
+      const me = await findMyParticipantId(id); // 폰에 없으면 데이터베이스에서도 찾아봐요
+      if (!me) {
+        setState('notJoined');
+        return;
       }
-    })();
+      setMyId(me);
+      await loadAll();
+    } catch (error) {
+      console.warn('만남 불러오기 실패:', error);
+      setState('error');
+    }
   }, [id, loadAll]);
+
+  useEffect(() => {
+    openSession();
+  }, [openSession]);
 
   // 실시간 반영: 친구가 고르거나 확정하면 데이터베이스가 "바뀌었어요" 하고 바로 알려 줘요. (Supabase Realtime)
   // 알림이 오면 0.3초 기다렸다가(여러 개가 한꺼번에 올 수 있어서) 한 번만 새로 불러와요.
@@ -185,21 +248,31 @@ export default function SessionScreen() {
     setRefreshing(false);
   }
 
-  // 저장 작업 공통 도우미: 저장 → 새로 불러오기, 실패하면 안내
-  async function saveAndReload(action: () => Promise<void>, failTitle: string) {
+  // "다시 불러오기" 버튼 (만남을 못 불러왔을 때)
+  function handleRetry() {
+    setState('loading');
+    openSession();
+  }
+
+  // 저장 작업 공통 도우미: 저장 → 새로 불러오기, 실패하면 "무엇이 안 됐는지 + 어떻게 하면 되는지" 안내
+  // devHint: 개발할 때만 덧붙이는 원인 힌트 (사용자에게는 안 보여요)
+  async function saveAndReload(action: () => Promise<void>, failTitle: string, devHint = '') {
     busy.current = true;
     try {
       await action();
       await loadAll();
     } catch (error) {
       console.warn(failTitle, error);
-      showAlert(failTitle, `잠시 후 다시 해 주세요.${errorDetail(error)}`);
+      showAlert(
+        failTitle,
+        `인터넷 연결을 확인하고 다시 해 주세요.${__DEV__ ? devHint : ''}${errorDetail(error)}`,
+      );
     } finally {
       busy.current = false;
     }
   }
 
-  // 일정 넣기 창에서 "일정 넣기"를 눌렀을 때
+  // 일정 넣기 창에서 "…일정 넣기"를 눌렀을 때
   function handleAddSlot(session: Session, kind: SlotKind, steps: number) {
     if (editingIndex === null) return;
     if (overlaps(session.meetAt, slots, editingIndex, steps)) {
@@ -226,7 +299,10 @@ export default function SessionScreen() {
     } catch (error) {
       console.warn('고르기 실패:', error);
       setPicks(before);
-      showAlert('고르지 못했어요', `잠시 후 다시 눌러 주세요.${errorDetail(error)}`);
+      showAlert(
+        '장소를 고르지 못했어요',
+        `인터넷 연결을 확인하고 다시 눌러 주세요.${errorDetail(error)}`,
+      );
     } finally {
       busy.current = false;
     }
@@ -236,17 +312,19 @@ export default function SessionScreen() {
   async function handleConfirm(slot: Slot, place: PlaceSummary | null) {
     // 확정·변경은 묻지 않고 바로 저장해요.
     if (place) {
-      saveAndReload(() => confirmSlot(slot.id, place), '저장하지 못했어요');
+      saveAndReload(() => confirmSlot(slot.id, place), '확정하지 못했어요');
       return;
     }
     // 확정 취소만 한 번 물어봐요. (실수로 눌러서 지워지지 않게)
     const ok = await askConfirm({
       title: '확정을 취소할까요?',
-      message: slot.confirmed?.name,
+      message: slot.confirmed
+        ? `'${slot.confirmed.name}' 확정이 풀려요. 각자 고른 장소는 그대로 남아요.`
+        : undefined,
       okText: '확정 취소',
       destructive: true,
     });
-    if (ok) saveAndReload(() => confirmSlot(slot.id, null), '저장하지 못했어요');
+    if (ok) saveAndReload(() => confirmSlot(slot.id, null), '확정을 취소하지 못했어요');
   }
 
   // 일정 길이 바꾸기 (손잡이를 끌거나, 길이 바꾸기 창에서). steps = 새 길이(30분 칸 수)
@@ -257,7 +335,8 @@ export default function SessionScreen() {
     setSlots(slots.map((s) => (s.id === slot.id ? { ...s, endAt } : s)));
     saveAndReload(
       () => resizeSlot(slot.id, endAt),
-      '시간을 바꾸지 못했어요 (Supabase에 011 명령문을 실행했는지 확인해 주세요)',
+      '시간을 바꾸지 못했어요',
+      '\n(개발용: Supabase에 011 명령문을 실행했는지 확인해 주세요)',
     );
   }
 
@@ -270,21 +349,24 @@ export default function SessionScreen() {
   async function handleDelete(slot: Slot) {
     const ok = await askConfirm({
       title: '이 일정을 지울까요?',
-      message: '이 칸에서 각자 고른 장소도 같이 지워져요.',
-      okText: '삭제',
+      message: '각자 고른 장소도 함께 지워져요.',
+      okText: '일정 지우기',
       destructive: true,
     });
-    if (ok) saveAndReload(() => deleteSlot(slot.id), '지우지 못했어요');
+    if (ok) saveAndReload(() => deleteSlot(slot.id), '일정을 지우지 못했어요');
   }
 
-  // 확정된 일정을 한 번에 공유: "19:00 농민백암순대 → 20:00 보드게임" 같은 글을 카톡 등으로 보내요.
+  // 확정된 일정을 한 번에 공유: "19:00 🍽️ 농민백암순대" 같은 줄을 카톡 등으로 보내요.
   async function handleShareSummary(session: Session) {
     const lines = slots
       .filter((slot) => slot.confirmed)
-      .map((slot) => `${formatClock(slot.startAt)} ${slot.confirmed!.name}`);
+      .map(
+        (slot) =>
+          `${formatClock(slot.startAt)} ${SLOT_KINDS[slot.kind].emoji} ${slot.confirmed!.name}`,
+      );
     const url = Linking.createURL(`/session/${session.id}`);
     await shareText(
-      `✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n\n${lines.join('\n')}\n\n${url}`,
+      `✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${lines.join('\n')}\n\n${url}`,
     );
   }
 
@@ -295,8 +377,8 @@ export default function SessionScreen() {
     const mode = allWalk ? 'foot' : 'publictransit';
     if (points.length > 4) {
       showAlert(
-        '카카오맵은 한 번에 4곳까지만 이을 수 있어요',
-        '앞의 4곳을 먼저 열게요. 나머지는 타임라인의 구간별 "길찾기"를 눌러 주세요.',
+        '카카오맵은 4곳까지만 이을 수 있어요',
+        '앞의 4곳으로 먼저 열게요. 나머지는 일정 사이의 "길찾기"를 눌러 주세요.',
       );
       openKakaoRoute(points.slice(0, 4), mode);
       return;
@@ -306,16 +388,20 @@ export default function SessionScreen() {
 
   // 일정 완료 / 다시 편집
   async function handleComplete(done: boolean) {
-    if (done && slots.some((s) => !s.confirmed)) {
+    const unconfirmed = slots.filter((s) => !s.confirmed).length;
+    if (done && unconfirmed > 0) {
       const ok = await askConfirm({
-        title: '아직 확정 안 된 일정이 있어요',
-        message: '그래도 완료할까요? 확정 안 된 칸은 "미정"으로 남아요.',
-        okText: '완료',
+        title: `확정하지 않은 일정이 ${unconfirmed}개 있어요`,
+        message: '그래도 완료할까요? 확정하지 않은 일정은 "미정"으로 남아요.',
+        okText: '그래도 완료하기',
       });
-      if (ok) saveAndReload(() => setCompleted(id, true), '완료하지 못했어요');
+      if (ok) saveAndReload(() => setCompleted(id, true), '일정을 완료하지 못했어요');
       return;
     }
-    saveAndReload(() => setCompleted(id, done), done ? '완료하지 못했어요' : '바꾸지 못했어요');
+    saveAndReload(
+      () => setCompleted(id, done),
+      done ? '일정을 완료하지 못했어요' : '편집 상태로 돌리지 못했어요',
+    );
   }
 
   // (웹) 지금 스크롤이 맨 아래인지. getScrollableNode(): 웹에서 진짜 스크롤 상자(div)를 꺼내요.
@@ -338,7 +424,7 @@ export default function SessionScreen() {
 
   // 만남 제목 바꾸기 (만든 사람만). 비우고 저장하면 자동 제목으로 돌아가요.
   async function handleRename(session: Session) {
-    const next = await askText('만남 제목 (비우면 자동 제목)', session.title);
+    const next = await askText(`만남 제목 (${TITLE_MAX}자까지, 비우면 자동 제목)`, session.title);
     if (next === null) return; // 취소
     saveAndReload(() => updateTitle(id, next.slice(0, TITLE_MAX)), '제목을 바꾸지 못했어요');
   }
@@ -346,9 +432,11 @@ export default function SessionScreen() {
   // "친구 초대하기": 참여 화면 링크를 만들어서 아이폰 공유 창을 띄워요.
   async function handleInvite(session: Session) {
     const url = Linking.createURL(`/join/${session.id}`);
+    // 초대하는 사람 = 지금 버튼을 누른 나 (못 찾으면 만든 사람 이름)
+    const inviter = participants.find((p) => p.id === myId)?.nickname ?? session.hostNickname;
     // 아이폰은 공유 창, 웹은 공유 창 또는 링크 복사 (utils/share-link)
     await shareText(
-      `${session.hostNickname}님이 datemate 만남에 초대했어요!\n✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n${url}`,
+      `💌 ${inviter}님이 datemate 만남에 초대했어요\n\n✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n링크를 눌러 같이 장소를 골라요\n${url}`,
     );
   }
 
@@ -357,7 +445,10 @@ export default function SessionScreen() {
   if (state === 'loading') {
     return (
       <ThemedView style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator size="large" color={theme.accent} />
+        <ThemedText type="small" themeColor="textSecondary">
+          만남을 불러오고 있어요
+        </ThemedText>
       </ThemedView>
     );
   }
@@ -365,11 +456,28 @@ export default function SessionScreen() {
   if (state === 'error' || state === 'notFound') {
     return (
       <ThemedView style={styles.center}>
-        <ThemedText themeColor="textSecondary">
-          {state === 'error'
-            ? '만남을 불러오지 못했어요. 인터넷을 확인해 주세요.'
-            : '없는 만남이에요.'}
-        </ThemedText>
+        {state === 'error' ? (
+          <EmptyState
+            emoji="📡"
+            title="만남을 불러오지 못했어요"
+            body="인터넷 연결을 확인하고 다시 불러와 주세요."
+            action={<Button size="md" label="다시 불러오기" onPress={handleRetry} />}
+          />
+        ) : (
+          <EmptyState
+            emoji="🔍"
+            title="만남을 찾을 수 없어요"
+            body="지워진 만남이거나 링크가 잘못됐어요. 홈에서 다른 만남을 열어 보세요."
+            action={
+              <Button
+                size="md"
+                variant="soft"
+                label="홈으로 가기"
+                onPress={() => router.dismissTo('/home')}
+              />
+            }
+          />
+        )}
       </ThemedView>
     );
   }
@@ -382,13 +490,61 @@ export default function SessionScreen() {
   const routePoints: RoutePoint[] = slots.flatMap((s) =>
     s.confirmed?.coords ? [{ name: s.confirmed.name, ...s.confirmed.coords }] : [],
   );
+  const confirmedCount = slots.filter((s) => s.confirmed).length; // 확정된 일정 수
+  const allConfirmed = slots.length > 0 && confirmedCount === slots.length;
+  const alone = participants.length <= 1; // 아직 나 혼자인지
+  const canComplete = isHost && !planError && slots.length > 0; // 완료 버튼을 보여 줄지 (만든 사람만)
+  const showShare = confirmedCount > 0; // 확정된 일정이 하나라도 있으면 공유 버튼
+  const showRoute = routePoints.length >= 2;
+
+  // 이 화면의 주인공 버튼(primary)은 상황마다 딱 하나만 골라요.
+  //  - 아직 혼자면 → 친구 초대하기
+  //  - (만든 사람) 모든 일정을 확정했으면 → 일정 완료하기
+  //  - 일정을 완료했으면 → 확정 일정 공유하기
+  const main: 'invite' | 'complete' | 'share' | null =
+    !completed && alone
+      ? 'invite'
+      : !completed && canComplete && allConfirmed
+        ? 'complete'
+        : completed && showShare
+          ? 'share'
+          : null;
+
+  const hint = planHint({
+    completed,
+    slots,
+    picks,
+    myId,
+    isHost,
+    hostNickname: session.hostNickname,
+  });
+  const dday = dDay(session.meetAt);
+  const tasteLines = formatTasteLines(session.tastes);
+
+  // "일정 완료하기"는 다 확정됐을 때만 주인공(primary), 아니면 테두리 버튼으로 조용히 맨 아래에
+  const completeButton = (
+    <Button
+      variant={main === 'complete' ? 'primary' : 'outline'}
+      size={main === 'complete' ? 'lg' : 'md'}
+      icon="✅"
+      label="일정 완료하기"
+      onPress={() => handleComplete(true)}
+    />
+  );
 
   return (
     <ThemedView style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.accent} // 아이폰 빙글빙글 색
+            colors={[theme.accent]} // 안드로이드 빙글빙글 색
+          />
+        }
         // 맨 아래에서 더 당긴 거리만큼 동그라미가 차요. 다 찬 상태로 손을 떼면 시간이 늘어나요. (완료 전에만)
         onScroll={(event) => {
           if (completed || extending) return;
@@ -428,65 +584,124 @@ export default function SessionScreen() {
           if (pull >= 1) extendHours();
           else setPull(0); // 덜 끌었거나 다시 내렸으면 취소
         }}>
-        {/* 만남 제목. 만든 사람은 눌러서 바꿀 수 있어요 */}
-        <Pressable
-          disabled={!isHost}
-          onPress={() => handleRename(session)}
-          style={({ pressed }) => pressed && { opacity: 0.6 }}>
-          <ThemedText type="subtitle">{session.title}</ThemedText>
-          {isHost && (
-            <ThemedText type="small" themeColor="textSecondary">
-              ✏️ 눌러서 제목 바꾸기
+        {/* ── 1. 머리: 뱃지 + 제목 + 언제·어디서·누구랑 ──
+            화면이 열릴 때 아래에서 살짝 떠오르며 나타나요. (등장 애니메이션은 이 화면에서 여기 한 번만) */}
+        <FadeIn style={styles.header}>
+          <View style={styles.badges}>
+            <Badge label={dday.label} tone={dday.past ? 'muted' : 'accent'} />
+            {completed && <Badge label="✅ 일정 완료" tone="success" />}
+          </View>
+
+          {/* 만남 제목. 만든 사람은 제목이나 ✏️를 눌러서 바꿀 수 있어요 */}
+          <Pressable
+            disabled={!isHost}
+            onPress={() => handleRename(session)}
+            accessibilityRole={isHost ? 'button' : 'header'}
+            accessibilityLabel={isHost ? `만남 제목 ${session.title}, 눌러서 바꾸기` : undefined}
+            style={({ pressed }) => [styles.titleRow, pressed && styles.pressed]}>
+            <ThemedText type="title" style={styles.flex}>
+              {session.title}
             </ThemedText>
-          )}
-        </Pressable>
+            {isHost && (
+              <View style={[styles.editIcon, { backgroundColor: theme.backgroundElement }]}>
+                <ThemedText style={styles.editEmoji}>✏️</ThemedText>
+              </View>
+            )}
+          </Pressable>
 
-        {/* 만남 정보 카드 */}
-        <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-          <ThemedText>📅 {formatMeetAt(session.meetAt)}</ThemedText>
-          <ThemedText>📍 {session.area}</ThemedText>
-          {formatTasteLines(session.tastes).map((line) => (
-            <ThemedText key={line}>{line}</ThemedText>
-          ))}
-          <ThemedText type="small" themeColor="textSecondary" style={styles.host}>
-            만든 사람: {session.hostNickname}
-          </ThemedText>
-        </View>
+          {/* 한눈에 보는 만남 정보: 언제 / 어디서 / 누구랑 */}
+          <Card style={styles.facts}>
+            <Fact icon="📅" label="언제">
+              <ThemedText style={styles.factValue}>{formatMeetAt(session.meetAt)}</ThemedText>
+            </Fact>
+            <Fact icon="📍" label="어디서">
+              <ThemedText style={styles.factValue}>{session.area}</ThemedText>
+            </Fact>
+            <Fact icon="👥" label={`누구랑 (${participants.length}명)`}>
+              <View style={styles.people}>
+                {participants.map((p) => (
+                  <PersonChip
+                    key={p.id}
+                    nickname={p.nickname}
+                    isMe={p.id === myId}
+                    isHost={p.nickname === session.hostNickname}
+                  />
+                ))}
+                {/* 친구가 이미 들어왔으면 초대 버튼은 작고 조용하게 */}
+                {!completed && !alone && (
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    icon="💌"
+                    label="친구 초대하기"
+                    onPress={() => handleInvite(session)}
+                  />
+                )}
+              </View>
+            </Fact>
 
-        {/* 함께하는 사람 + 초대 */}
+            {/* 아직 나 혼자면 초대 버튼을 크게 (이 화면의 주인공 버튼) */}
+            {main === 'invite' && (
+              <View style={styles.invite}>
+                <Button icon="💌" label="친구 초대하기" onPress={() => handleInvite(session)} />
+                <ThemedText type="caption" themeColor="textSecondary" style={styles.centerText}>
+                  링크를 받은 친구가 들어오면 같이 장소를 골라요
+                </ThemedText>
+              </View>
+            )}
+
+            {/* 만들 때 고른 취향 (장소 추천에 써요) */}
+            {tasteLines.length > 0 && (
+              <View style={[styles.tastes, { borderTopColor: theme.border }]}>
+                {tasteLines.map((line) => (
+                  <View key={line} style={[styles.tasteChip, { backgroundColor: theme.background }]}>
+                    <ThemedText type="caption" themeColor="textSecondary">
+                      {line}
+                    </ThemedText>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
+        </FadeIn>
+
+        {/* ── 2. 일정 짜기: 지금 할 일 한 줄 + 타임라인 ── */}
         <View style={styles.section}>
-          <ThemedText type="smallBold">함께하는 사람 ({participants.length}명)</ThemedText>
-          <ThemedText>{participants.map((p) => p.nickname).join(', ')}</ThemedText>
-          {!completed && (
-            <Pressable
-              onPress={() => handleInvite(session)}
-              style={({ pressed }) => [
-                styles.blueButton,
-                { backgroundColor: theme.accent },
-                pressed && { opacity: 0.7 },
-              ]}>
-              <ThemedText style={styles.whiteText}>💌 친구 초대하기</ThemedText>
-            </Pressable>
-          )}
-        </View>
-
-        {/* 타임라인 일정 */}
-        <View style={styles.section}>
-          <ThemedText type="smallBold" style={styles.sectionTitle}>
-            {completed ? '✅ 확정된 일정' : '🗓️ 일정 짜기'}
-          </ThemedText>
-          {!completed && (
-            <ThemedText type="small" themeColor="textSecondary">
-              시간 점의 ＋를 눌러 일정을 넣고, 카드를 넘기며 각자 골라 주세요. 친구가 고르면 바로
-              반영돼요.{isHost ? '\n정해지면 카드의 "확정"을 눌러 주세요.' : ''}
-            </ThemedText>
+          <SectionHeader
+            title={completed ? '확정된 일정' : '일정 짜기'}
+            hint={slots.length > 0 ? `${slots.length}개 중 ${confirmedCount}개 확정` : undefined}
+            right={completed ? null : <LiveBadge />}
+          />
+          {!planError && (
+            <View
+              style={[styles.hint, { backgroundColor: theme.accentSoft }]}
+              accessibilityLiveRegion="polite" // 안내가 바뀌면 화면 읽기 기능이 새로 읽어 줘요 (안드로이드)
+            >
+              <ThemedText style={styles.hintIcon}>{hint.icon}</ThemedText>
+              <ThemedText type="smallBold" style={styles.flex}>
+                {hint.text}
+              </ThemedText>
+            </View>
           )}
         </View>
 
         {planError ? (
-          <ThemedText themeColor="textSecondary">
-            일정을 불러오지 못했어요. (Supabase에 004 명령문을 실행했는지 확인해 주세요)
-          </ThemedText>
+          <Card tone="outline">
+            <ThemedText type="smallBold">일정을 불러오지 못했어요</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {`인터넷 연결을 확인하고 다시 불러와 주세요.${
+                __DEV__ ? '\n(개발용: Supabase에 004 명령문을 실행했는지 확인해 주세요)' : ''
+              }`}
+            </ThemedText>
+            <Button
+              size="sm"
+              variant="soft"
+              label="다시 불러오기"
+              loading={refreshing}
+              onPress={handleRefresh}
+              style={styles.selfStart}
+            />
+          </Card>
         ) : (
           <Timeline
             meetAt={session.meetAt}
@@ -509,52 +724,45 @@ export default function SessionScreen() {
           />
         )}
 
-        {/* 확정된 장소들을 카카오맵 길찾기로 잇기 (모두에게 보여요) */}
-        {routePoints.length >= 2 && (
-          <Pressable
-            onPress={() => handleOpenRoute(routePoints)}
-            style={({ pressed }) => [
-              styles.outlineButton,
-              { borderColor: theme.accent },
-              pressed && { opacity: 0.7 },
-            ]}>
-            <ThemedText style={[styles.blueText, { color: theme.accent }]}>
-              🗺️ 카카오맵으로 전체 루트 보기
-            </ThemedText>
-          </Pressable>
+        {/* ── 3. 아래 버튼: 주인공 버튼(primary)이 맨 위, 보조 버튼은 그 아래 ── */}
+        {(showShare || showRoute || canComplete) && (
+          <View style={styles.actions}>
+            {main === 'complete' && completeButton}
+            {/* 확정된 일정을 한 번에 공유하기 (모두에게 보여요) */}
+            {showShare && (
+              <Button
+                variant={main === 'share' ? 'primary' : 'soft'}
+                size={main === 'share' ? 'lg' : 'md'}
+                icon="📋"
+                label="확정 일정 공유하기"
+                onPress={() => handleShareSummary(session)}
+              />
+            )}
+            {/* 확정된 장소들을 카카오맵 길찾기로 잇기 (모두에게 보여요) */}
+            {showRoute && (
+              <Button
+                variant="outline"
+                size="md"
+                icon="🗺️"
+                label="카카오맵으로 전체 루트 보기"
+                onPress={() => handleOpenRoute(routePoints)}
+              />
+            )}
+            {canComplete && !completed && main !== 'complete' && completeButton}
+            {/* 완료한 뒤 고칠 게 생기면 (만든 사람만) */}
+            {canComplete && completed && (
+              <Button
+                variant="ghost"
+                size="md"
+                icon="✏️"
+                label="다시 편집하기"
+                onPress={() => handleComplete(false)}
+              />
+            )}
+          </View>
         )}
 
-        {/* 확정된 일정이 하나라도 있으면: 일정 한 번에 공유하기 */}
-        {slots.some((slot) => slot.confirmed) && (
-          <Pressable
-            onPress={() => handleShareSummary(session)}
-            style={({ pressed }) => [
-              styles.outlineButton,
-              { borderColor: theme.accent },
-              pressed && { opacity: 0.7 },
-            ]}>
-            <ThemedText style={[styles.blueText, { color: theme.accent }]}>
-              📋 확정 일정 공유하기
-            </ThemedText>
-          </Pressable>
-        )}
-
-        {/* 일정 완료 / 다시 편집 (만든 사람만) */}
-        {isHost && !planError && slots.length > 0 && (
-          <Pressable
-            onPress={() => handleComplete(!completed)}
-            style={({ pressed }) => [
-              completed ? styles.outlineButton : styles.blueButton,
-              completed ? { borderColor: theme.accent } : { backgroundColor: theme.accent },
-              pressed && { opacity: 0.7 },
-            ]}>
-            <ThemedText
-              style={completed ? [styles.blueText, { color: theme.accent }] : styles.whiteText}>
-              {completed ? '✏️ 다시 편집하기' : '✅ 일정 완료하기'}
-            </ThemedText>
-          </Pressable>
-        )}
-        {/* 맨 아래: 더 당기면 시간이 늘어나는 동그라미 (완료 전에만) */}
+        {/* ── 4. 맨 아래: 더 당기면 시간이 늘어나는 동그라미 (완료 전에만) ── */}
         {!completed && !planError && (
           // 웹은 화면 끝에서 더 당겨지지 않아서, 동그라미를 눌러도 늘어나게 했어요.
           <PullRing progress={pull} loading={extending} hours={EXTRA_HOURS} onPress={extendHours} />
@@ -581,27 +789,203 @@ export default function SessionScreen() {
   );
 }
 
+// ── 작은 부품들 (이 화면에서만 써요) ──
+
+// 제목 위의 작은 뱃지. tone: accent(D-day) / success(완료) / muted(지난 만남)
+function Badge({ label, tone }: { label: string; tone: 'accent' | 'success' | 'muted' }) {
+  const theme = useTheme();
+  const look = {
+    accent: { backgroundColor: theme.accentSoft, color: theme.accentText },
+    // 초록 글자는 작은 글씨에서 대비가 부족할 수 있어서, 바탕만 연한 초록 + 글자는 기본색
+    success: { backgroundColor: alpha(theme.success, 0.16), color: theme.text },
+    muted: { backgroundColor: theme.backgroundSelected, color: theme.text },
+  }[tone];
+  return (
+    <View style={[styles.badge, { backgroundColor: look.backgroundColor }]}>
+      <ThemedText type="caption" style={[styles.badgeText, { color: look.color }]}>
+        {label}
+      </ThemedText>
+    </View>
+  );
+}
+
+// 정보 한 줄: [그림] 작은 이름표(언제/어디서/누구랑) + 내용
+function Fact({ icon, label, children }: { icon: string; label: string; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.fact}>
+      <View style={[styles.factIcon, { backgroundColor: theme.background }]}>
+        <ThemedText style={styles.factEmoji}>{icon}</ThemedText>
+      </View>
+      <View style={styles.factBody}>
+        <ThemedText type="caption" themeColor="textSecondary">
+          {label}
+        </ThemedText>
+        {children}
+      </View>
+    </View>
+  );
+}
+
+// 함께하는 사람 한 명: 이름 첫 글자 동그라미 + 이름 + (나 / 만든 사람)
+function PersonChip({
+  nickname,
+  isMe,
+  isHost,
+}: {
+  nickname: string;
+  isMe: boolean;
+  isHost: boolean;
+}) {
+  const theme = useTheme();
+  // Array.from: 이모지처럼 두 칸짜리 글자도 한 글자로 잘 잘라요
+  const initial = Array.from(nickname)[0] ?? '?';
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${nickname}${isMe ? ', 나' : ''}${isHost ? ', 만든 사람' : ''}`}
+      style={[
+        styles.person,
+        {
+          backgroundColor: theme.background,
+          borderColor: isMe ? theme.accent : theme.border,
+        },
+      ]}>
+      <View style={[styles.avatar, { backgroundColor: isMe ? theme.accent : theme.accentSoft }]}>
+        <ThemedText type="smallBold" style={{ color: isMe ? theme.onAccent : theme.accentText }}>
+          {initial}
+        </ThemedText>
+      </View>
+      <ThemedText type="smallBold" numberOfLines={1} style={styles.personName}>
+        {nickname}
+      </ThemedText>
+      {isMe && (
+        <ThemedText type="caption" style={{ color: theme.accentText }}>
+          나
+        </ThemedText>
+      )}
+      {isHost && (
+        <ThemedText type="caption" themeColor="textSecondary">
+          만든 사람
+        </ThemedText>
+      )}
+    </View>
+  );
+}
+
+// "실시간 반영" 표시: 친구가 고르거나 확정하면 이 화면에 바로 보인다는 뜻 (초록 점)
+// 계속 깜빡이는 움직임은 앱 전체에 하나(홈 하트)만 두기로 해서, 점은 가만히 있어요.
+function LiveBadge() {
+  const theme = useTheme();
+  return (
+    <View style={styles.live}>
+      <View style={[styles.liveDot, { backgroundColor: theme.success }]} />
+      <ThemedText type="caption" themeColor="textSecondary">
+        실시간 반영
+      </ThemedText>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
-  content: { padding: Spacing.four, gap: Spacing.three, paddingBottom: Spacing.five * 2 },
-  card: { borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
-  host: { marginTop: Spacing.two },
+  flex: { flex: 1 },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.three,
+    padding: Spacing.four,
+  },
+  centerText: { textAlign: 'center' },
+  selfStart: { alignSelf: 'flex-start' },
+  pressed: { opacity: 0.6 },
+  content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: Spacing.five * 2 },
+
+  // 머리
+  header: { gap: Spacing.three },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  badge: {
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  badgeText: { fontWeight: 800 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  editIcon: {
+    width: 44, // 손가락으로 누르기 좋은 최소 크기
+    height: 44,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editEmoji: { fontSize: 18, lineHeight: 24 },
+
+  // 언제·어디서·누구랑 카드
+  facts: { gap: Spacing.three },
+  fact: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
+  factIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  factEmoji: { fontSize: 18, lineHeight: 24 },
+  factBody: { flex: 1, gap: Spacing.half },
+  factValue: { fontSize: 17, lineHeight: 24, fontWeight: 700 },
+  people: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: Spacing.one,
+  },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1.5,
+    borderRadius: Radius.pill,
+    paddingVertical: Spacing.one,
+    paddingLeft: Spacing.one,
+    paddingRight: Spacing.three,
+  },
+  avatar: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  personName: { maxWidth: 120 },
+  invite: { gap: Spacing.two },
+  tastes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    paddingTop: Spacing.three,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  tasteChip: {
+    borderRadius: Radius.sm,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+
+  // 일정 짜기
   section: { gap: Spacing.two },
-  sectionTitle: { marginTop: Spacing.two },
-  blueButton: {
-    height: 48,
-    borderRadius: 12,
+  live: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, paddingBottom: Spacing.one },
+  liveDot: { width: 8, height: 8, borderRadius: Radius.pill },
+  hint: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Spacing.two,
+    borderRadius: Radius.md,
+    padding: Spacing.three,
   },
-  outlineButton: {
-    height: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  whiteText: { color: '#ffffff', fontWeight: 700 },
-  blueText: { fontWeight: 700 }, // 색은 테마 색 (화면 쪽에서)
+  hintIcon: { fontSize: 18, lineHeight: 24 },
+
+  // 아래 버튼
+  actions: { gap: Spacing.two },
 });

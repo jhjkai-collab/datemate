@@ -133,14 +133,14 @@ const styles = StyleSheet.create({
   },
   background: {
     borderRadius: 40,
-    experimental_backgroundImage: `linear-gradient(180deg, #3C9FFE, #0274DF)`,
+    experimental_backgroundImage: `linear-gradient(180deg, #FF7AA3, #E0336F)`,
     width: 128,
     height: 128,
     position: 'absolute',
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#FF5C8D', // 시작 화면 색 (벚꽃 핑크)
+    backgroundColor: '#F0407A', // 시작 화면 색 (벚꽃 핑크, app.json 시작 화면 색과 같아요)
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

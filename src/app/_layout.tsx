@@ -8,6 +8,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { DialogHost } from '@/components/dialog-host';
 import { useAppTheme, useTheme } from '@/hooks/use-theme';
 
 // 앱이 켜질 때 나오는 로고 화면(스플래시)을 바로 닫지 않고 잠깐 유지해요.
@@ -24,11 +25,11 @@ export default function RootLayout() {
     ...base,
     colors: {
       ...base.colors,
-      primary: colors.accent, // 뒤로 버튼 등
+      primary: colors.accentText, // 뒤로 버튼 등 (잘 읽히는 진한 주인공 색)
       background: colors.background,
       card: colors.background, // 제목줄 바탕
       text: colors.text,
-      border: colors.backgroundSelected,
+      border: colors.border,
     },
   };
 
@@ -41,7 +42,13 @@ export default function RootLayout() {
         {/* 컴퓨터(웹)에서는 화면이 너무 넓어지지 않게, 폰 너비(480px)로 가운데에 모아요 */}
         <View style={[styles.frame, { backgroundColor: colors.background }]}>
           {/* Stack: 화면을 카드처럼 위로 쌓는 방식. headerShown: false는 위쪽 제목줄을 숨긴다는 뜻 */}
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              headerShadowVisible: false, // 제목줄 아래 그림자 선을 없애서 화면과 한 덩어리로 보여요
+              headerTintColor: colors.accentText, // 뒤로 버튼 색
+              headerTitleStyle: { fontSize: 17, fontWeight: '700', color: colors.text },
+            }}>
             {/* index = 닉네임 입장 화면 */}
             <Stack.Screen name="index" />
             {/* (tabs) = 홈·마이 하단 탭이 있는 화면 묶음. 입장 후에는 뒤로 가기 제스처로 돌아오지 않게 막아요 */}
@@ -52,7 +59,7 @@ export default function RootLayout() {
               name="session/new"
               options={{
                 headerShown: true,
-                title: '새 만남',
+                title: '만남 만들기',
                 headerBackTitle: '홈',
                 headerRight: HomeButton,
               }}
@@ -72,7 +79,7 @@ export default function RootLayout() {
               name="join/[id]"
               options={{
                 headerShown: true,
-                title: '만남 참여',
+                title: '초대받은 만남',
                 headerBackTitle: '홈',
                 headerRight: HomeButton,
               }}
@@ -80,6 +87,8 @@ export default function RootLayout() {
           </Stack>
         </View>
         <AnimatedSplashOverlay />
+        {/* 웹용 알림창·확인창 (아이폰은 기본 알림창을 써서 아무것도 안 그려요) */}
+        <DialogHost />
       </ThemeProvider>
     </GestureHandlerRootView>
   );
@@ -90,8 +99,13 @@ export default function RootLayout() {
 function HomeButton() {
   const theme = useTheme();
   return (
-    <Pressable onPress={() => router.dismissTo('/home')} hitSlop={8} style={styles.home}>
-      <Text style={[styles.homeText, { color: theme.accent }]}>🏠 홈</Text>
+    <Pressable
+      onPress={() => router.dismissTo('/home')}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="홈으로 가기"
+      style={({ pressed }) => [styles.home, pressed && { opacity: 0.5 }]}>
+      <Text style={[styles.homeText, { color: theme.accentText }]}>홈</Text>
     </Pressable>
   );
 }
@@ -99,7 +113,7 @@ function HomeButton() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   home: { paddingHorizontal: 8 },
-  homeText: { fontSize: 16, fontWeight: '600' },
+  homeText: { fontSize: 16, fontWeight: '700' },
   frame: Platform.select({
     // 웹: 최대 너비 480px, 좌우 가운데 정렬(alignSelf: 'center')
     // 그림자로 살짝 띄워서 폰 화면처럼 보이게 해요

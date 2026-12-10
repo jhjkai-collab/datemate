@@ -1,21 +1,26 @@
 // ⭐ 새 만남 만들기 화면 (3·4번 기능)
 // 파일 위치가 src/app/session/new.tsx 라서 이 화면의 주소는 "/session/new"예요.
-// 제목, 날짜·시간, 지역, 취향을 입력받고, "다음"을 누르면 Supabase에 저장해요.
+// ① 언제 ② 어디서 ③ 뭐 할지 차례로 정하고(제목은 선택), 아래 "만남 만들기"를 누르면 Supabase에 저장해요.
+// 빠르게 끝내기: 꼭 필요한 것만 위에서부터 묻고, 다 채운 단계는 숫자가 ✓로 바뀌어요.
+// "만남 만들기" 버튼은 화면 아래에 늘 붙어 있어서, 내려 찾지 않아도 돼요.
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Chip } from '@/components/chip';
 import { DateTimeField } from '@/components/date-time-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Button } from '@/components/ui-kit';
 import { AREA_MIN_LENGTH, TASTE_GROUPS } from '@/constants/session-options';
-import { Spacing } from '@/constants/theme';
+import { NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import type { SessionDraft, TasteId } from '@/types/session';
 import { showAlert } from '@/utils/dialog';
-import { autoTitle, TITLE_MAX } from '@/utils/format';
+import { autoTitle, formatMeetAt, TITLE_MAX } from '@/utils/format';
 import { createSession } from '@/utils/sessions';
 import { loadNickname } from '@/utils/storage';
 
@@ -29,8 +34,12 @@ function defaultMeetAt(): Date {
   return date;
 }
 
+// 입력칸 이름. 지금 누르고 있는 칸의 테두리를 주인공 색으로 칠할 때 써요.
+type Field = 'area' | 'title';
+
 export default function NewSessionScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets(); // 아이폰 아래쪽 홈 막대만큼 버튼 아래를 비워 두려고요
 
   // 화면이 기억하는 입력값들. <...> 안은 TypeScript에게 "이 칸에는 이런 값만 들어가"라고 알려 주는 부분이에요.
   const [meetAt, setMeetAt] = useState<Date>(defaultMeetAt);
@@ -38,25 +47,53 @@ export default function NewSessionScreen() {
   const [area, setArea] = useState('');
   const [tastes, setTastes] = useState<TasteId[]>([]); // 처음엔 빈 목록
   const [isSaving, setIsSaving] = useState(false); // 저장하는 중인지
+  const [focused, setFocused] = useState<Field | null>(null); // 지금 누르고 있는 입력칸
+  const [areaTouched, setAreaTouched] = useState(false); // 지역 칸을 한 번이라도 떠났는지
 
   // 취향 칩을 눌렀을 때: 이미 골랐으면 빼고, 안 골랐으면 넣어요. (켜고 끄기)
   function toggleTaste(id: TasteId) {
     setTastes((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
   }
 
-  // 모든 칸이 채워졌는지 확인해요. 하나라도 비면 "다음" 버튼이 눌리지 않아요.
+  // 꼭 필요한 칸이 채워졌는지 확인해요. 하나라도 비면 "만남 만들기" 버튼이 눌리지 않아요.
   const trimmedArea = area.trim(); // 앞뒤 빈칸 없애기
   const isAreaOk = trimmedArea.length >= AREA_MIN_LENGTH;
-  // 예산은 막대가 항상 어딘가를 가리키고 있어서 따로 검사하지 않아요.
   const canSubmit = isAreaOk && tastes.length > 0;
+  // 지역을 1글자만 쓰고 칸을 떠났을 때만 빨갛게 알려 줘요. (쓰는 도중에 혼나면 불편하니까요)
+  const showAreaError = areaTouched && focused !== 'area' && trimmedArea.length > 0 && !isAreaOk;
 
-  // "다음"을 누르면: Supabase에 저장 → 성공하면 저장된 만남 화면으로 이동
+  // 버튼 바로 위 한 줄: 아직 남은 것을 알려 주고, 다 채우면 만들 만남을 요약해서 보여 줘요.
+  let status: string;
+  if (trimmedArea.length === 0 && tastes.length === 0) {
+    status = '어디서 만날지 쓰고, 뭐 할지 골라 주세요.';
+  } else if (trimmedArea.length === 0) {
+    status = '어디서 만날지 써 주세요.';
+  } else if (!isAreaOk) {
+    status = `지역은 ${AREA_MIN_LENGTH}글자 이상 써 주세요.`;
+  } else if (tastes.length === 0) {
+    status = '뭐 할지 하나 이상 골라 주세요.';
+  } else {
+    status = `✅ ${formatMeetAt(meetAt)} · ${trimmedArea}`;
+  }
+
+  // 입력칸 테두리 색: 오류면 빨강, 누르고 있으면 주인공 색, 아니면 얇은 기본 테두리
+  function borderFor(field: Field, hasError = false): string {
+    if (hasError) return theme.danger;
+    return focused === field ? theme.accent : theme.border;
+  }
+
+  // 칸을 떠날 때: 다른 칸으로 바로 옮겨 간 경우엔 그 칸 표시를 지우지 않아요.
+  function blur(field: Field) {
+    setFocused((now) => (now === field ? null : now));
+  }
+
+  // "만남 만들기"를 누르면: Supabase에 저장 → 성공하면 저장된 만남 화면으로 이동
   async function handleSubmit() {
     if (!canSubmit || isSaving) return; // 저장 중에 또 누르면 두 번 저장되니까 막아요
 
-    // .env에 Supabase 주소·키를 아직 안 넣었으면 안내만 해요.
+    // .env에 Supabase 주소·키를 아직 안 넣었으면 안내만 해요. (개발할 때만 보이는 안내)
     if (!isSupabaseConfigured) {
-      showAlert('Supabase 연결 전이에요', '.env 파일에 Supabase 주소와 키를 넣어 주세요.');
+      showAlert('Supabase 연결이 필요해요', '.env 파일에 Supabase 주소와 키를 넣어 주세요.');
       return;
     }
 
@@ -84,8 +121,8 @@ export default function NewSessionScreen() {
           : '';
       // 횟수 제한에 걸린 경우엔 데이터베이스가 보낸 안내 글을 그대로 보여 줘요
       const message = error instanceof Object && 'message' in error ? String(error.message) : '';
-      if (message.includes('너무 많이')) showAlert('잠깐만요!', message);
-      else showAlert('저장하지 못했어요', `잠시 후 다시 눌러 주세요.${detail}`);
+      if (message.includes('너무 많이')) showAlert('오늘은 더 만들 수 없어요', message);
+      else showAlert('만남을 만들지 못했어요', `인터넷 연결을 확인하고 다시 눌러 주세요.${detail}`);
       setIsSaving(false);
     }
   }
@@ -93,35 +130,23 @@ export default function NewSessionScreen() {
   return (
     <ThemedView style={styles.container}>
       {/* ScrollView: 내용이 화면보다 길면 위아래로 밀어서 볼 수 있게 해요.
-          keyboardShouldPersistTaps: 키보드가 떠 있어도 버튼을 한 번에 누를 수 있게 해요. */}
+          keyboardShouldPersistTaps: 키보드가 떠 있어도 칩·버튼을 한 번에 누를 수 있게 해요.
+          automaticallyAdjustKeyboardInsets: (아이폰) 키보드가 입력칸을 가리지 않게 알아서 올려 줘요. */}
       <ScrollView
+        style={styles.flex}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic">
-        {/* 0. 만남 제목 (선택). 비워 두면 아래 날짜·지역으로 자동 제목이 붙어요 */}
-        <View style={styles.section}>
-          <ThemedText type="smallBold">만남 제목 (선택)</ThemedText>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder={autoTitle(meetAt, area)} // 비워 두면 이 제목이 쓰여요
-            placeholderTextColor={theme.textSecondary}
-            maxLength={TITLE_MAX}
-            returnKeyType="done"
-            style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-          />
-        </View>
-
-        {/* 1. 날짜·시간 */}
-        <View style={styles.section}>
-          <ThemedText type="smallBold">언제 만나요?</ThemedText>
+        {/* ① 날짜·시간: 처음부터 "저녁 7시"가 들어 있어서 바로 ✓예요. 바꾸고 싶을 때만 눌러요 */}
+        <Step number={1} done title="언제 만나요?">
           {/* 아이폰은 기본 달력, 웹은 브라우저 날짜 입력칸 (components/date-time-field) */}
           <DateTimeField value={meetAt} onChange={setMeetAt} />
-        </View>
+        </Step>
 
-        {/* 2. 지역 */}
-        <View style={styles.section}>
-          <ThemedText type="smallBold">어디서 만나요?</ThemedText>
+        {/* ② 지역 */}
+        <Step number={2} done={isAreaOk} title="어디서 만나요?">
           <TextInput
             value={area}
             onChangeText={setArea}
@@ -130,20 +155,46 @@ export default function NewSessionScreen() {
             maxLength={20}
             autoCorrect={false}
             returnKeyType="done"
-            style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+            clearButtonMode="while-editing"
+            accessibilityLabel="만날 지역"
+            onFocus={() => setFocused('area')}
+            onBlur={() => {
+              blur('area');
+              setAreaTouched(true);
+            }}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                backgroundColor: theme.backgroundElement,
+                borderColor: borderFor('area', showAreaError),
+              },
+            ]}
           />
-        </View>
+          {showAreaError && (
+            <ThemedText type="small" themeColor="danger">
+              지역은 {AREA_MIN_LENGTH}글자 이상 써 주세요.
+            </ThemedText>
+          )}
+        </Step>
 
-        {/* 3. 취향: 밥·카페·놀거리 묶음마다 여러 개 고를 수 있고, 안 고르는 묶음이 있어도 돼요 */}
-        <View style={styles.section}>
-          <ThemedText type="smallBold">뭐 할까요? (여러 개 가능)</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            필요 없는 건 비워 두세요. 밥만 먹거나 놀기만 해도 괜찮아요.
-          </ThemedText>
+        {/* ③ 취향: 밥·카페·놀거리 묶음마다 여러 개 고를 수 있고, 안 고르는 묶음이 있어도 돼요 */}
+        <Step
+          number={3}
+          done={tastes.length > 0}
+          title="뭐 할까요?"
+          hint="필요한 것만, 여러 개 골라도 돼요."
+          right={
+            tastes.length > 0 ? (
+              <ThemedText type="caption" themeColor="accentText">
+                {tastes.length}개 골랐어요
+              </ThemedText>
+            ) : null
+          }>
           {/* 바깥 map: 묶음(밥·카페·놀거리) 하나마다 제목 + 칩 줄을 그려요 */}
           {TASTE_GROUPS.map((group) => (
             <View key={group.title} style={styles.group}>
-              <ThemedText type="small">{group.title}</ThemedText>
+              <ThemedText type="smallBold">{group.title}</ThemedText>
               <View style={styles.chips}>
                 {/* 안쪽 map: 묶음 안의 선택지 하나하나를 칩 하나씩으로 그려요.
                     key: React가 각 칩을 구별하려고 쓰는 이름표 */}
@@ -158,54 +209,203 @@ export default function NewSessionScreen() {
               </View>
             </View>
           ))}
-        </View>
+        </Step>
 
-        {/* 다음 버튼 */}
-        <Pressable
-          onPress={handleSubmit}
-          disabled={!canSubmit || isSaving}
-          style={({ pressed }) => [
-            styles.button,
-            { backgroundColor: theme.accent },
-            (!canSubmit || isSaving) && styles.buttonDisabled,
-            pressed && styles.buttonPressed,
-          ]}>
-          <ThemedText style={styles.buttonText}>{isSaving ? '저장 중…' : '만남 만들기'}</ThemedText>
-        </Pressable>
-        {!canSubmit && (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-            지역을 쓰고, 하고 싶은 걸 하나 이상 골라 주세요.
-          </ThemedText>
-        )}
+        {/* 만남 제목 (선택): 꼭 필요한 건 아니라서 맨 아래에 둬요. 비워 두면 날짜·지역으로 자동 제목이 붙어요 */}
+        <View style={styles.section}>
+          <View style={styles.sectionHead}>
+            <ThemedText type="heading" style={styles.flex}>
+              만남 제목
+            </ThemedText>
+            <View style={[styles.optionalTag, { backgroundColor: theme.backgroundSelected }]}>
+              <ThemedText type="caption" themeColor="textSecondary">
+                선택
+              </ThemedText>
+            </View>
+          </View>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder={autoTitle(meetAt, area)} // 비워 두면 이 제목이 쓰여요
+            placeholderTextColor={theme.textSecondary}
+            maxLength={TITLE_MAX}
+            returnKeyType="done"
+            clearButtonMode="while-editing"
+            accessibilityLabel="만남 제목 (선택)"
+            onFocus={() => setFocused('title')}
+            onBlur={() => blur('title')}
+            style={[
+              styles.input,
+              {
+                color: theme.text,
+                backgroundColor: theme.backgroundElement,
+                borderColor: borderFor('title'),
+              },
+            ]}
+          />
+          <View style={styles.helperRow}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.flex}>
+              비워 두면 날짜와 지역으로 이름을 지어요.
+            </ThemedText>
+            {/* 몇 글자 썼는지 / 최대 몇 글자인지 */}
+            <ThemedText type="caption" themeColor="textSecondary">
+              {title.length}/{TITLE_MAX}
+            </ThemedText>
+          </View>
+        </View>
       </ScrollView>
+
+      {/* 아래에 늘 붙어 있는 줄: 남은 것 안내(또는 요약) + 만남 만들기 버튼 */}
+      <View
+        style={[
+          styles.footer,
+          {
+            backgroundColor: theme.background,
+            borderTopColor: theme.border,
+            paddingBottom: Math.max(insets.bottom, Spacing.three),
+          },
+        ]}>
+        <ThemedText
+          type={canSubmit ? 'smallBold' : 'small'}
+          themeColor={canSubmit ? 'accentText' : 'textSecondary'}
+          numberOfLines={1}
+          style={styles.status}>
+          {status}
+        </ThemedText>
+        <Button
+          label="만남 만들기"
+          onPress={handleSubmit}
+          disabled={!canSubmit}
+          loading={isSaving}
+          accessibilityHint="만들고 나면 친구를 초대할 수 있어요"
+        />
+      </View>
     </ThemedView>
+  );
+}
+
+// ── 단계 묶음 ──
+// [①] 제목            (오른쪽 작은 글자)
+// 한 줄 설명 (있을 때만)
+// 입력 부품들
+function Step({
+  number,
+  done,
+  title,
+  hint,
+  right,
+  children,
+}: {
+  number: number;
+  done: boolean; // 이 단계를 다 채웠는지
+  title: string;
+  hint?: string;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <StepBadge number={number} done={done} />
+        <ThemedText type="heading" style={styles.flex}>
+          {title}
+        </ThemedText>
+        {right}
+      </View>
+      {hint ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {hint}
+        </ThemedText>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+// ── 단계 동그라미 ──
+// 아직이면 숫자(①②③), 다 채우면 주인공 색 바탕에 ✓. 어디까지 했는지 한눈에 보여요.
+function StepBadge({ number, done }: { number: number; done: boolean }) {
+  const theme = useTheme();
+  const reduced = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(1)); // 동그라미 크기 (1 = 원래 크기)
+  const isFirstRun = useRef(true); // 화면이 처음 열릴 때인지 (useEffect 안에서만 읽고 써요)
+
+  // 사람이 입력·선택해서 "다 채움"이 되는 순간에만 ✓가 톡 튀어나와요. 처음 열릴 때는 가만히 있어요.
+  useEffect(() => {
+    if (isFirstRun.current) {
+      isFirstRun.current = false;
+      return;
+    }
+    if (!done || reduced) return;
+    scale.setValue(0.5);
+    Animated.spring(scale, {
+      toValue: 1,
+      speed: 18,
+      bounciness: 12,
+      useNativeDriver: NATIVE_DRIVER,
+    }).start();
+  }, [done, reduced, scale]);
+
+  return (
+    // 꾸밈용이라 화면 읽기 기능에서는 건너뛰어요 (제목과 입력값으로 충분히 알 수 있어요)
+    <Animated.View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.badge,
+        done
+          ? { backgroundColor: theme.accent, borderColor: theme.accent }
+          : { backgroundColor: theme.background, borderColor: theme.border },
+        { transform: [{ scale }] },
+      ]}>
+      <ThemedText type="smallBold" themeColor={done ? 'onAccent' : 'textSecondary'}>
+        {done ? '✓' : number}
+      </ThemedText>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.four, gap: Spacing.four },
-  section: { gap: Spacing.two },
-  group: { gap: Spacing.one, marginTop: Spacing.one },
-  // 왼쪽 글자와 오른쪽 글자를 양 끝으로 벌려 놓는 줄
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  input: {
-    height: 52,
-    borderRadius: 12,
-    paddingHorizontal: Spacing.three,
-    fontSize: 17,
+  flex: { flex: 1 },
+  content: {
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.five,
+    gap: Spacing.four, // 단계(묶음) 사이 24
   },
-  // flexWrap: 'wrap' → 칩이 한 줄에 다 안 들어가면 다음 줄로 넘어가요
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  button: {
-    height: 52,
-    borderRadius: 12,
+  section: { gap: Spacing.two },
+  // 동그라미 + 제목 + 오른쪽 글자를 한 줄로
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  badge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.two,
   },
-  buttonDisabled: { opacity: 0.4 },
-  buttonPressed: { opacity: 0.7 },
-  buttonText: { color: '#ffffff', fontWeight: 700 },
-  hint: { textAlign: 'center' },
+  optionalTag: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.half,
+    borderRadius: Radius.sm,
+  },
+  input: {
+    height: 52,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    paddingHorizontal: Spacing.three,
+    fontSize: 16,
+  },
+  group: { gap: Spacing.two, marginTop: Spacing.two },
+  // flexWrap: 'wrap' → 칩이 한 줄에 다 안 들어가면 다음 줄로 넘어가요
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  helperRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  footer: {
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    gap: Spacing.two,
+    borderTopWidth: 1,
+  },
+  status: { textAlign: 'center' },
 });

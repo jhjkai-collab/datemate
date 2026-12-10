@@ -85,7 +85,7 @@ export function noteToPlace(text: string, tasteId: TasteId): Place {
   return {
     id: `note:${name}`,
     name,
-    category: '✏️ 직접 적음',
+    category: '✏️ 직접 적은 곳',
     address: '',
     phone: '',
     kakaoUrl: '', // 지도 주소 없음
@@ -213,7 +213,8 @@ export async function listPicks(slotIds: string[]): Promise<Pick[]> {
 export async function pickPlace(sessionId: string, slotId: string, place: PlaceSummary) {
   await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const participantId = await loadParticipantId(sessionId);
-  if (!participantId) throw new Error('이 만남에 참여한 기록이 없어요.');
+  if (!participantId)
+    throw new Error('이 만남에 참여한 기록이 없어요. 초대 링크로 다시 들어와 주세요.');
   const { error } = await supabase.from('slot_picks').upsert(
     {
       slot_id: slotId,

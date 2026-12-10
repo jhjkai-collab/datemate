@@ -6,6 +6,7 @@
 - 📱 아이폰: Expo Go로 실행 (아래 "직접 실행해 보기")
 - 🎬 소개 영상: _(준비 중)_
 - 📓 개발 과정과 결정 이유: [docs/DEVLOG.md](docs/DEVLOG.md)
+- 🎨 디자인 규칙 (색 대비, 글자, 움직임, 말투): [docs/DESIGN.md](docs/DESIGN.md)
 
 ---
 

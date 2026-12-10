@@ -62,5 +62,26 @@ export const Spacing = {
   six: 64,
 } as const;
 
+// 둥근 모서리 크기. 작은 것(칩) → 큰 것(아래에서 올라오는 창) 순서예요.
+export const Radius = {
+  sm: 10, // 작은 칩·뱃지
+  md: 14, // 입력칸
+  lg: 20, // 카드
+  xl: 28, // 아래에서 올라오는 창(시트)
+  pill: 999, // 알약 모양 버튼
+} as const;
+
+// 움직임(애니메이션) 규칙. 시간은 밀리초(1000 = 1초)예요.
+// - fast: 누를 때 반응  - base: 상태가 바뀔 때  - slow: 화면이 처음 나타날 때
+export const Motion = {
+  fast: 150,
+  base: 240,
+  slow: 400,
+  pressScale: 0.96, // 누르면 96% 크기로 살짝 작아져요
+} as const;
+
+// 웹에서는 transform·opacity 애니메이션만 네이티브 드라이버를 못 써요. 화면마다 이 값을 써요.
+export const NATIVE_DRIVER = Platform.OS !== 'web';
+
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;

@@ -18,7 +18,7 @@ export function askConfirm(options: {
   // Promise: "나중에 답을 줄게"라는 약속. 버튼을 누르는 순간 resolve(답)을 불러서 약속을 지켜요.
   return new Promise((resolve) => {
     Alert.alert(options.title, options.message, [
-      { text: '아니요', style: 'cancel', onPress: () => resolve(false) },
+      { text: '취소', style: 'cancel', onPress: () => resolve(false) },
       {
         text: options.okText,
         style: options.destructive ? 'destructive' : 'default',

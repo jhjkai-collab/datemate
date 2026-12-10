@@ -37,7 +37,7 @@ export async function joinSession(sessionId: string, nickname: string): Promise<
         await saveParticipantId(sessionId, me.id);
         return me;
       }
-      throw new NicknameTakenError('이미 있는 닉네임이에요.');
+      throw new NicknameTakenError('이 만남에 같은 닉네임이 있어요. 다른 닉네임을 적어 주세요.');
     }
     throw error;
   }

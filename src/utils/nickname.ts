@@ -22,16 +22,19 @@ export function validateNickname(nickname: string): NicknameCheck {
   const value = nickname.trim();
 
   if (value.length === 0) {
-    return { ok: false, message: '닉네임을 입력해 주세요.' };
+    return { ok: false, message: '닉네임을 적어 주세요.' };
   }
   if (value.length < NICKNAME_MIN_LENGTH) {
-    return { ok: false, message: `닉네임은 ${NICKNAME_MIN_LENGTH}자 이상이어야 해요.` };
+    return { ok: false, message: `${NICKNAME_MIN_LENGTH}자 이상 적어 주세요.` };
   }
   if (value.length > NICKNAME_MAX_LENGTH) {
-    return { ok: false, message: `닉네임은 ${NICKNAME_MAX_LENGTH}자 이하여야 해요.` };
+    return { ok: false, message: `${NICKNAME_MAX_LENGTH}자까지 쓸 수 있어요.` };
   }
   if (!ALLOWED_PATTERN.test(value)) {
-    return { ok: false, message: '한글, 영문, 숫자만 쓸 수 있어요. (띄어쓰기·특수문자 불가)' };
+    return {
+      ok: false,
+      message: '한글, 영문, 숫자만 쓸 수 있어요. 띄어쓰기와 특수문자는 빼 주세요.',
+    };
   }
   return { ok: true };
 }

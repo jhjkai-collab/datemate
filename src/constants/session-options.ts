@@ -1,5 +1,6 @@
-// 세션 만들기 화면에 쓰는 선택지와 숫자들이에요.
+// 만남 만들기 화면에 쓰는 선택지와 숫자들이에요.
 // 화면 코드와 따로 두면, 나중에 취향을 바꿀 때 이 파일만 고치면 돼요.
+// ⚠️ id는 데이터베이스에 저장되는 값이라 바꾸면 안 돼요. 화면에 보이는 label(글자)만 바꿔도 돼요.
 import type { TasteId } from '@/types/session';
 
 // 선택지 하나의 모양. id: 프로그램이 알아보는 이름(저장할 때 씀), label: 사람에게 보여 주는 글자
@@ -17,7 +18,7 @@ export const TASTE_GROUPS: TasteGroup[] = [
       { id: 'western', label: '양식' },
       { id: 'chinese', label: '중식' },
       { id: 'japanese', label: '일식' },
-      { id: 'food_etc', label: '기타' },
+      { id: 'food_etc', label: '아무거나' }, // 종류 상관없이 "맛집"으로 찾아요
     ],
   },
   {
@@ -33,7 +34,7 @@ export const TASTE_GROUPS: TasteGroup[] = [
     options: [
       { id: 'movie', label: '영화·공연' }, // 영화관, 연극, 뮤지컬, 콘서트
       { id: 'exhibition', label: '전시·박물관' }, // 미술관, 팝업 전시
-      { id: 'game', label: '피시방·게임' }, // 피시방, 오락실, 보드게임, 방탈출
+      { id: 'game', label: 'PC방·게임' }, // 피시방, 오락실, 보드게임, 방탈출
       { id: 'karaoke', label: '노래방' }, // 코인노래방 포함
       { id: 'activity', label: '액티비티·스포츠' }, // 볼링, 클라이밍, 당구, 스크린 골프
       { id: 'outdoor', label: '야외 나들이' }, // 공원, 산책, 한강, 놀이공원
