@@ -1,7 +1,7 @@
 // 타임라인 일정에 쓰는 설계도들이에요.
 
 // 일정 칸의 종류: 밥 / 카페·술 / 놀거리
-export type SlotKind = 'meal' | 'cafe' | 'play';
+export type SlotKind = 'meal' | 'cafe' | 'bar' | 'play'; // 밥 / 카페 / 술 / 놀거리
 
 // 위치 (카카오 좌표). x = 경도, y = 위도
 export type Coords = { x: number; y: number };

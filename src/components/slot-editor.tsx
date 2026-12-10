@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.half,
     paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.two,
+    paddingHorizontal: Spacing.one, // 종류가 4개라 한 줄에 4칸이 들어가게 좁혔어요
   },
   tileEmoji: { fontSize: 30, lineHeight: 38 },
   check: {

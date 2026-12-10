@@ -57,7 +57,12 @@ import {
 } from '@/utils/timeline';
 
 // 직접 적기 입력칸 예시 글 (일정 종류별). 지도에 없는 "할 일"을 떠올리기 쉽게요.
-const NOTE_EXAMPLES = { meal: '치킨 시켜 먹기', cafe: '집에서 커피', play: '한강 산책' } as const;
+const NOTE_EXAMPLES = {
+  meal: '치킨 시켜 먹기',
+  cafe: '집에서 커피',
+  bar: '편의점 맥주',
+  play: '한강 산책',
+} as const;
 
 // ── 크기 규칙 ── 레일(왼쪽 기둥)의 점과 카드의 시간 글자가 같은 높이에 오도록 숫자를 맞춰 뒀어요.
 const RAIL_W = 24; // 왼쪽 기둥 너비

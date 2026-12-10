@@ -1,5 +1,5 @@
-// 일정 종류(밥 / 카페·술 / 놀거리)마다 보여 줄 글자와, 장소를 찾을 때 쓸 취향 목록이에요.
-// ⚠️ meal / cafe / play 는 데이터베이스에 저장되는 이름(id)이라 절대 바꾸면 안 돼요. 보이는 글자만 바꿔요.
+// 일정 종류(밥 / 카페 / 술 / 놀거리)마다 보여 줄 글자와, 장소를 찾을 때 쓸 취향 목록이에요.
+// ⚠️ meal / cafe / bar / play 는 데이터베이스에 저장되는 이름(id)이라 절대 바꾸면 안 돼요. 보이는 글자만 바꿔요.
 import type { SlotKind } from '@/types/plan';
 import type { TasteId } from '@/types/session';
 
@@ -23,11 +23,20 @@ export const SLOT_KINDS: Record<SlotKind, SlotKindInfo> = {
   },
   cafe: {
     emoji: '☕',
-    name: '카페·술',
-    label: '☕ 카페·술',
-    hint: '커피·한잔',
-    tastes: ['cafe', 'bar'],
+    name: '카페',
+    label: '☕ 카페',
+    hint: '커피·디저트',
+    tastes: ['cafe'],
     fallback: ['cafe'],
+  },
+  // 예전엔 카페와 술이 한 종류라 추천이 섞여서 찾기 힘들었어요. 그래서 따로 나눴어요.
+  bar: {
+    emoji: '🍻',
+    name: '술',
+    label: '🍻 술',
+    hint: '술집·바',
+    tastes: ['bar'],
+    fallback: ['bar'],
   },
   play: {
     emoji: '🎉',
@@ -50,7 +59,7 @@ export const SLOT_KINDS: Record<SlotKind, SlotKindInfo> = {
 };
 
 // 화면에서 순서대로 보여 줄 종류 목록
-export const SLOT_KIND_ORDER: SlotKind[] = ['meal', 'cafe', 'play'];
+export const SLOT_KIND_ORDER: SlotKind[] = ['meal', 'cafe', 'bar', 'play'];
 
 // 이 일정에서 검색할 취향: 만남 만들 때 고른 것 중 이 종류에 속하는 것. 없으면 기본값.
 export function tastesForKind(kind: SlotKind, sessionTastes: TasteId[]): TasteId[] {

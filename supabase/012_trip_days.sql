@@ -43,3 +43,10 @@ grant execute on function public.get_invite(uuid) to authenticated;
 --  - 누가 바꿀 수 있는지는 005의 "만든 사람만 확정" 규칙(is_host)이 지켜 줘요.
 -- ─────────────────────────────────────────
 grant update (start_at, end_at) on public.plan_slots to authenticated;
+
+-- ─────────────────────────────────────────
+-- 5) 일정 종류에 "술(bar)"을 더해요. (예전엔 카페·술이 한 종류라 추천이 섞였어요)
+-- ─────────────────────────────────────────
+alter table public.plan_slots drop constraint if exists plan_slots_kind_check;
+alter table public.plan_slots add constraint plan_slots_kind_check
+  check (kind in ('meal', 'cafe', 'bar', 'play'));
