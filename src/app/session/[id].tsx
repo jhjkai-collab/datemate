@@ -820,6 +820,7 @@ export default function SessionScreen() {
                     onResize={handleResize}
                     onEditTime={setResizing}
                     maxStepsFor={maxStepsFor}
+                    startLabel={d.index === 0 ? undefined : null}
                   />
                 </View>
               );

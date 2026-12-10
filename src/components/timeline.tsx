@@ -109,6 +109,8 @@ export type TimelineProps = {
   onResize: (slot: Slot, steps: number) => void; // 손잡이를 끌어서 길이를 바꿨을 때 (steps = 30분 칸 수)
   onEditTime: (slot: Slot) => void; // 시간 글자를 눌렀을 때 → 길이 바꾸기 창
   maxStepsFor: (slot: Slot) => number; // 이 일정이 늘어날 수 있는 최대 칸 수
+  // 맨 첫 점 옆 표시. 기본은 "만나는 시간". 몇 박 며칠의 2일차부터는 null(표시 없음)
+  startLabel?: string | null;
 };
 
 export function Timeline(props: TimelineProps) {
@@ -142,6 +144,7 @@ export function Timeline(props: TimelineProps) {
               key={`p${item.index}`}
               time={pointTime(meetAt, item.index)}
               isFirst={item.index === 0}
+              startLabel={props.startLabel === undefined ? '만나는 시간' : props.startLabel}
               canAdd={!completed}
               onAdd={() => props.onAddAt(item.index)}
             />
@@ -235,11 +238,13 @@ function Dashes({
 function EmptyPoint({
   time,
   isFirst,
+  startLabel,
   canAdd,
   onAdd,
 }: {
   time: Date;
   isFirst: boolean;
+  startLabel: string | null;
   canAdd: boolean;
   onAdd: () => void;
 }) {
@@ -283,10 +288,10 @@ function EmptyPoint({
             </ThemedText>
           </PressableScale>
         )}
-        {isFirst && (
+        {isFirst && startLabel && (
           <View style={[styles.startBadge, { backgroundColor: theme.accentSoft }]}>
             <ThemedText type="caption" style={{ color: theme.accentText }}>
-              만나는 시간
+              {startLabel}
             </ThemedText>
           </View>
         )}
