@@ -7,16 +7,28 @@ import { useCallback, useState } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KakaoLoginButton } from '@/components/kakao-login-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { alpha, Button, Card, FadeIn } from '@/components/ui-kit';
 import { NATIVE_DRIVER, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
+import { getAccount } from '@/lib/kakao-login';
+import { kakaoConnect } from '@/utils/kakao-actions';
 import { listJoinedSessionIds, loadNickname } from '@/utils/storage';
 
 // 처음 온 사람에게 보여 주는 "이렇게 써요" 3단계
 const STEPS = ['만남 만들기', '링크 보내기', '같이 고르기'];
+
+// 카카오를 붙였는지 확인해요 (폰에 저장된 로그인 정보만 봐서 빨라요)
+async function checkKakao(): Promise<boolean> {
+  try {
+    return (await getAccount()).kakao;
+  } catch {
+    return true; // 확인을 못 하면 버튼을 숨겨요 (괜히 가입을 권하지 않게)
+  }
+}
 
 export default function HomeScreen() {
   const theme = useTheme();
@@ -30,6 +42,10 @@ export default function HomeScreen() {
   // 참여한 만남 수. null = 아직 폰에서 읽는 중이에요.
   // 다 읽기 전에는 화면을 그리지 않아서, 닉네임 없이 "님"만 잠깐 보이는 일이 없어요.
   const [meetingCount, setMeetingCount] = useState<number | null>(null);
+  // 카카오를 붙였는지. null = 아직 확인 중 (확인 전에는 카카오 버튼을 안 보여 줘요)
+  const [hasKakao, setHasKakao] = useState<boolean | null>(null);
+  const [kakaoBusy, setKakaoBusy] = useState(false);
+  const refreshAccount = useCallback(async () => setHasKakao(await checkKakao()), []);
 
   // 화면이 보일 때마다 닉네임과 참여한 만남 수를 "폰 저장소"에서 다시 읽어요. (데이터베이스는 안 불러요)
   // 카카오 로그인으로 닉네임이 바뀌거나, 새 만남을 만들고 돌아올 수 있어서 매번 읽어요.
@@ -39,7 +55,8 @@ export default function HomeScreen() {
         setNickname(name);
         setMeetingCount(ids.length);
       });
-    }, []),
+      refreshAccount();
+    }, [refreshAccount]),
   );
 
   // 💗 하트가 "두근-두근" 뛰는 애니메이션. 이 탭을 보고 있을 때만 은은하게 반복해요.
@@ -71,6 +88,19 @@ export default function HomeScreen() {
       };
     }, [beat, reduced]),
   );
+
+  // "카카오로 로그인": 지금 기록에 카카오를 붙여요 (기록이 그대로 이어져요).
+  // 이미 다른 폰에서 가입한 카카오면 그 계정으로 로그인할지 물어봐요. (utils/kakao-actions.ts)
+  // 웹은 카카오에 다녀온 뒤 마이 탭에서 결과를 알려 줘요.
+  async function handleKakao() {
+    if (kakaoBusy) return;
+    setKakaoBusy(true);
+    try {
+      await kakaoConnect(refreshAccount);
+    } finally {
+      setKakaoBusy(false);
+    }
+  }
 
   // "새 만남 만들기"를 누르면 새 화면으로 이동해요.
   // router.push  = 지금 화면 "위에" 새 화면을 쌓아요. 그래서 뒤로 가기로 홈에 돌아올 수 있어요.
@@ -130,6 +160,12 @@ export default function HomeScreen() {
                   날짜와 지역, 취향을 정하면 장소를 추천해 드려요.
                 </ThemedText>
               </View>
+              {/* 카카오를 아직 안 붙인 사람에게만: 작은 카카오 로그인 (가입은 강요하지 않아요) */}
+              {hasKakao === false && (
+                <View style={styles.kakao}>
+                  <KakaoLoginButton onPress={handleKakao} busy={kakaoBusy} />
+                </View>
+              )}
             </View>
           </FadeIn>
         )}
@@ -203,6 +239,7 @@ const styles = StyleSheet.create({
   heartSmall: { fontSize: 46, lineHeight: 56 },
   bottom: { gap: Spacing.three },
   action: { gap: Spacing.two },
+  kakao: { paddingTop: Spacing.two },
   centerText: { textAlign: 'center' },
   // "이렇게 써요" 3단계
   steps: { gap: Spacing.three },

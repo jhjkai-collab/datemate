@@ -18,9 +18,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { KakaoLoginButton } from '@/components/kakao-login-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Button, FadeIn, PressableScale } from '@/components/ui-kit';
+import { Button, FadeIn } from '@/components/ui-kit';
 import { Motion, NATIVE_DRIVER, Radius, Spacing, KEYBOARD_DISMISS_MODE } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -30,8 +31,6 @@ import { NICKNAME_MAX_LENGTH, NICKNAME_MIN_LENGTH, validateNickname } from '@/ut
 import { loadNickname, saveNickname } from '@/utils/storage';
 
 // 카카오 공식 버튼 색이에요. 카카오 브랜드 규칙이라 테마와 상관없이 이 색을 그대로 써요.
-const KAKAO_YELLOW = '#FEE500';
-const KAKAO_BLACK = '#191919';
 
 // 한글은 'ㅈ → 주 → 준'처럼 조합하면서 써져요.
 // 쓰는 중에 끝에 잠깐 붙는 'ㅈ', 'ㅏ' 같은 낱자를 찾는 규칙이에요.
@@ -248,44 +247,13 @@ export default function NicknameScreen() {
 
               {/* ④ 카카오 로그인 (선택): 처음 쓰는 사람도, 전에 가입했던 사람도 누를 수 있어요 */}
               <View style={styles.kakaoArea}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  카카오로 시작하면 폰을 바꿔도 기록이 남아요
-                </ThemedText>
-                <PressableScale
-                  onPress={handleKakao}
-                  disabled={isKakaoBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel="카카오로 로그인"
-                  accessibilityState={{ busy: isKakaoBusy }}
-                  style={[styles.kakaoButton, isKakaoBusy && styles.kakaoBusy]}>
-                  {isKakaoBusy ? (
-                    <ActivityIndicator color={KAKAO_BLACK} />
-                  ) : (
-                    <>
-                      <KakaoSymbol />
-                      <ThemedText type="smallBold" style={styles.kakaoText}>
-                        카카오로 로그인
-                      </ThemedText>
-                    </>
-                  )}
-                </PressableScale>
+                <KakaoLoginButton onPress={handleKakao} busy={isKakaoBusy} />
               </View>
             </FadeIn>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ThemedView>
-  );
-}
-
-// 카카오 말풍선 그림: 동그란 말풍선 + 왼쪽 아래 작은 꼬리(세모)
-// 그림 파일 없이 상자 두 개로 그려요. (카카오 버튼 규칙: 노란 바탕 + 검은 말풍선)
-function KakaoSymbol() {
-  return (
-    <View style={styles.kakaoSymbol}>
-      <View style={styles.kakaoBubble} />
-      <View style={styles.kakaoTail} />
-    </View>
   );
 }
 
@@ -329,42 +297,4 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   // 아래쪽 카카오 묶음: 작고 조용하게
   kakaoArea: { alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.four },
-  kakaoButton: {
-    minWidth: 168,
-    height: 44, // 손가락으로 누르기 좋은 최소 크기
-    paddingHorizontal: Spacing.four,
-    borderRadius: Radius.pill,
-    backgroundColor: KAKAO_YELLOW,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.two,
-  },
-  kakaoBusy: { opacity: 0.7 },
-  kakaoText: { color: KAKAO_BLACK },
-  kakaoSymbol: { width: 18, height: 18 },
-  kakaoBubble: {
-    position: 'absolute',
-    top: 1,
-    left: 0,
-    width: 18,
-    height: 14,
-    borderRadius: 9,
-    backgroundColor: KAKAO_BLACK,
-  },
-  // 테두리 세 개로 만드는 작은 세모 (아래를 가리키다가 살짝 왼쪽으로 기울여요)
-  kakaoTail: {
-    position: 'absolute',
-    top: 12,
-    left: 3,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 3,
-    borderRightWidth: 3,
-    borderTopWidth: 6,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderTopColor: KAKAO_BLACK,
-    transform: [{ rotate: '25deg' }],
-  },
 });
