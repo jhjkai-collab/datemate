@@ -8,3 +8,9 @@ grant delete on public.participants to authenticated;
 drop policy if exists "나만 나가기" on public.participants;
 create policy "나만 나가기" on public.participants for delete to authenticated
   using (user_id = auth.uid() and not public.is_host(session_id));
+
+-- ─────────────────────────────────────────
+-- 만든 사람이 만남 화면에서 "뭐 할까요?"(취향)도 고칠 수 있게
+--  - 누가 고칠 수 있는지는 005의 "만든 사람만" 규칙(host_user_id = 나)이 지켜 줘요.
+-- ─────────────────────────────────────────
+grant update (tastes) on public.sessions to authenticated;

@@ -452,8 +452,8 @@ export default function SessionScreen() {
         await updateWhenWhere(id, next);
         await moveSlots(slots, deltaMs);
       },
-      '언제·어디서를 바꾸지 못했어요',
-      '\n(개발용: Supabase에 012 명령문을 실행했는지 확인해 주세요)',
+      '만남 정보를 바꾸지 못했어요',
+      '\n(개발용: Supabase에 012·013 명령문을 실행했는지 확인해 주세요)',
     );
   }
 
@@ -719,7 +719,7 @@ export default function SessionScreen() {
                 size="sm"
                 variant="outline"
                 icon="✏️"
-                label="언제·어디서 고치기"
+                label="만남 정보 고치기"
                 onPress={() => setEditingWhen(true)}
                 style={styles.selfStart}
               />
@@ -951,7 +951,12 @@ export default function SessionScreen() {
       <WhenWhereSheet
         value={
           editingWhen
-            ? { meetAt: session.meetAt, endDate: session.endDate, area: session.area }
+            ? {
+                meetAt: session.meetAt,
+                endDate: session.endDate,
+                area: session.area,
+                tastes: session.tastes,
+              }
             : null
         }
         onSubmit={(next) => handleWhenWhere(session, next)}

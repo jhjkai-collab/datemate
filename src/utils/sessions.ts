@@ -133,11 +133,11 @@ export async function updateTitle(id: string, title: string): Promise<void> {
   if (error) throw error;
 }
 
-// 언제·어디서 고치기 (만든 사람만. 데이터베이스 규칙이 확인해요. 012 명령문 필요)
+// 만남 정보(언제·어디서·뭐 할지) 고치기 (만든 사람만. 데이터베이스 규칙이 확인해요. 012·013 명령문 필요)
 // endDate: 몇 박 며칠이면 마지막 날, 당일치기로 바꾸면 null
 export async function updateWhenWhere(
   id: string,
-  change: { meetAt: Date; endDate: Date | null; area: string },
+  change: { meetAt: Date; endDate: Date | null; area: string; tastes: TasteId[] },
 ): Promise<void> {
   await ensureSignedIn();
   const { error } = await supabase
@@ -146,6 +146,7 @@ export async function updateWhenWhere(
       meet_at: change.meetAt.toISOString(),
       end_date: change.endDate ? toDateString(change.endDate) : null,
       area: change.area.trim(),
+      tastes: change.tastes,
     })
     .eq('id', id);
   if (error) throw error;

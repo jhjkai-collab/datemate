@@ -1,5 +1,5 @@
-// ✏️ 언제·어디서 고치기 창 (만남 화면, 만든 사람만)
-// 만들 때 정한 날짜(당일치기 / 몇 박 며칠)와 지역을 바꿔요.
+// ✏️ 만남 정보 고치기 창 (만남 화면, 만든 사람만)
+// 만들 때 정한 날짜(당일치기 / 몇 박 며칠), 지역, 뭐 할지(취향)를 바꿔요.
 // 움직임: 일정 넣기 창(slot-editor)과 같아요. 뒤가 반투명하게 덮이며 창이 아래에서 올라와요.
 import { useEffect, useState } from 'react';
 import {
@@ -16,18 +16,21 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
 import { TripDateField } from '@/components/trip-date-field';
 import { Button, PressableScale } from '@/components/ui-kit';
+import { TASTE_GROUPS } from '@/constants/session-options';
 import { Motion, NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
+import type { TasteId } from '@/types/session';
 
 const AREA_MIN = 2;
 const AREA_MAX = 20;
 const SLIDE = 600; // 창이 올라오기 전 얼마나 아래에 있는지
 
-export type WhenWhere = { meetAt: Date; endDate: Date | null; area: string };
+export type WhenWhere = { meetAt: Date; endDate: Date | null; area: string; tastes: TasteId[] };
 
 type Props = {
   value: WhenWhere | null; // null이면 닫혀 있어요
@@ -66,9 +69,15 @@ function Sheet({
   const [meetAt, setMeetAt] = useState(value.meetAt);
   const [endDate, setEndDate] = useState(value.endDate);
   const [area, setArea] = useState(value.area);
+  const [tastes, setTastes] = useState<TasteId[]>(value.tastes);
   const [closing, setClosing] = useState(false);
   const trimmed = area.trim();
   const areaOk = trimmed.length >= AREA_MIN;
+  const canSave = areaOk && tastes.length > 0; // 뭐 할지는 하나 이상 골라야 해요
+
+  function toggleTaste(id: TasteId) {
+    setTastes((prev) => (prev.includes(id) ? prev.filter((t) => t !== id) : [...prev, id]));
+  }
 
   // 0 = 닫힘, 1 = 열림
   const [open] = useState(() => new Animated.Value(0));
@@ -93,8 +102,8 @@ function Sheet({
   }
 
   function submit() {
-    if (!areaOk || closing) return;
-    onSubmit({ meetAt, endDate, area: trimmed });
+    if (!canSave || closing) return;
+    onSubmit({ meetAt, endDate, area: trimmed, tastes });
     close();
   }
 
@@ -134,7 +143,7 @@ function Sheet({
           <View style={[styles.grabber, { backgroundColor: theme.border }]} />
           <View style={styles.header}>
             <ThemedText type="subtitle" style={styles.flex}>
-              언제, 어디서 만나요?
+              만남 정보 고치기
             </ThemedText>
             <PressableScale
               onPress={close}
@@ -189,11 +198,44 @@ function Sheet({
                 ? '지역을 바꾸면 장소 추천도 새 지역으로 바뀌어요.'
                 : `지역은 ${AREA_MIN}글자 이상 써 주세요.`}
             </ThemedText>
+
+            {/* 뭐 할까요? (만남 만들기 화면과 같은 칩) */}
+            <ThemedText type="smallBold" style={styles.gapTop}>
+              🍽️ 뭐 할까요?
+            </ThemedText>
+            {TASTE_GROUPS.map((group) => (
+              <View key={group.title} style={styles.group}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {group.title}
+                </ThemedText>
+                <View style={styles.chips}>
+                  {group.options.map((option) => (
+                    <Chip
+                      key={option.id}
+                      label={option.label}
+                      selected={tastes.includes(option.id)}
+                      onPress={() => toggleTaste(option.id)}
+                    />
+                  ))}
+                </View>
+              </View>
+            ))}
+            <ThemedText
+              type="caption"
+              style={{ color: tastes.length > 0 ? theme.textSecondary : theme.danger }}>
+              {tastes.length > 0 ? '고른 취향으로 장소를 다시 추천해요.' : '하나 이상 골라 주세요.'}
+            </ThemedText>
           </ScrollView>
 
           <Button
-            label={areaOk ? '이대로 바꾸기' : '지역을 먼저 써 주세요'}
-            disabled={!areaOk}
+            label={
+              !areaOk
+                ? '지역을 먼저 써 주세요'
+                : tastes.length === 0
+                  ? '뭐 할지 골라 주세요'
+                  : '이대로 바꾸기'
+            }
+            disabled={!canSave}
             onPress={submit}
             style={styles.submit}
           />
@@ -239,6 +281,8 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   body: { gap: Spacing.two, paddingBottom: Spacing.three },
   gapTop: { marginTop: Spacing.two },
+  group: { gap: Spacing.one },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   input: {
     height: 52,
     borderRadius: Radius.md,
