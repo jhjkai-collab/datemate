@@ -42,7 +42,13 @@ export function SwipeRow({ children, onDelete }: Props) {
 }
 
 // 빨간 "지우기" 버튼. 미는 만큼 커지고 진해져서 "지우는 버튼"이라는 게 바로 보여요.
-function DeleteAction({ progress, onPress }: { progress: SharedValue<number>; onPress: () => void }) {
+function DeleteAction({
+  progress,
+  onPress,
+}: {
+  progress: SharedValue<number>;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   const reduced = useReducedMotion(); // 동작 줄이기를 켰으면 크기는 그대로, 진하기만 바뀌어요
 

@@ -56,7 +56,7 @@ import { getSession, updateTitle, type Session } from '@/utils/sessions';
 import type { RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
 import { askConfirm, askText, showAlert } from '@/utils/dialog';
-import { shareText } from '@/utils/share-link';
+import { inviteMessage, shareText } from '@/utils/share-link';
 
 import { estimateTravel } from '@/utils/travel';
 import {
@@ -174,25 +174,26 @@ export default function SessionScreen() {
     }
   }, [id]);
 
-  // 화면을 열 때(그리고 "다시 불러오기"를 누를 때): 내가 참여했는지 확인 → 전부 불러오기
-  const openSession = useCallback(async () => {
-    try {
-      const me = await findMyParticipantId(id); // 폰에 없으면 데이터베이스에서도 찾아봐요
-      if (!me) {
-        setState('notJoined');
-        return;
-      }
-      setMyId(me);
-      await loadAll();
-    } catch (error) {
-      console.warn('만남 불러오기 실패:', error);
-      setState('error');
-    }
-  }, [id, loadAll]);
+  // "다시 불러오기"를 누른 횟수. 이 숫자가 바뀌면 아래 useEffect가 처음부터 다시 불러와요.
+  const [attempt, setAttempt] = useState(0);
 
+  // 화면이 열리면(또는 다시 불러오기): 내가 참여했는지 확인 → 전부 불러오기
   useEffect(() => {
-    openSession();
-  }, [openSession]);
+    (async () => {
+      try {
+        const me = await findMyParticipantId(id); // 폰에 없으면 데이터베이스에서도 찾아봐요
+        if (!me) {
+          setState('notJoined');
+          return;
+        }
+        setMyId(me);
+        await loadAll();
+      } catch (error) {
+        console.warn('만남 불러오기 실패:', error);
+        setState('error');
+      }
+    })();
+  }, [id, loadAll, attempt]);
 
   // 실시간 반영: 친구가 고르거나 확정하면 데이터베이스가 "바뀌었어요" 하고 바로 알려 줘요. (Supabase Realtime)
   // 알림이 오면 0.3초 기다렸다가(여러 개가 한꺼번에 올 수 있어서) 한 번만 새로 불러와요.
@@ -251,7 +252,7 @@ export default function SessionScreen() {
   // "다시 불러오기" 버튼 (만남을 못 불러왔을 때)
   function handleRetry() {
     setState('loading');
-    openSession();
+    setAttempt((n) => n + 1); // 숫자를 바꾸면 위의 useEffect가 다시 실행돼요
   }
 
   // 저장 작업 공통 도우미: 저장 → 새로 불러오기, 실패하면 "무엇이 안 됐는지 + 어떻게 하면 되는지" 안내
@@ -432,12 +433,11 @@ export default function SessionScreen() {
   // "친구 초대하기": 참여 화면 링크를 만들어서 아이폰 공유 창을 띄워요.
   async function handleInvite(session: Session) {
     const url = Linking.createURL(`/join/${session.id}`);
-    // 초대하는 사람 = 지금 버튼을 누른 나 (못 찾으면 만든 사람 이름)
-    const inviter = participants.find((p) => p.id === myId)?.nickname ?? session.hostNickname;
-    // 아이폰은 공유 창, 웹은 공유 창 또는 링크 복사 (utils/share-link)
-    await shareText(
-      `💌 ${inviter}님이 datemate 만남에 초대했어요\n\n✨ ${session.title}\n📅 ${formatMeetAt(session.meetAt)}\n📍 ${session.area}\n\n링크를 눌러 같이 장소를 골라요\n${url}`,
-    );
+    // 초대 문구는 utils/share-link의 inviteMessage가 만들어요. (여러 화면에서 같은 문구를 쓰려고요)
+    // 아이폰은 공유 창, 웹은 공유 창 또는 링크 복사
+    // 초대하는 사람 이름은 "지금 링크를 보내는 나"로 넣어요. (만든 사람이 아닌 친구가 보내도 맞게)
+    const me = participants.find((p) => p.id === myId)?.nickname;
+    await shareText(inviteMessage({ ...session, hostNickname: me ?? session.hostNickname }, url));
   }
 
   if (state === 'notJoined') return <Redirect href={`/join/${id}`} />;
@@ -654,7 +654,9 @@ export default function SessionScreen() {
             {tasteLines.length > 0 && (
               <View style={[styles.tastes, { borderTopColor: theme.border }]}>
                 {tasteLines.map((line) => (
-                  <View key={line} style={[styles.tasteChip, { backgroundColor: theme.background }]}>
+                  <View
+                    key={line}
+                    style={[styles.tasteChip, { backgroundColor: theme.background }]}>
                     <ThemedText type="caption" themeColor="textSecondary">
                       {line}
                     </ThemedText>
@@ -975,7 +977,12 @@ const styles = StyleSheet.create({
 
   // 일정 짜기
   section: { gap: Spacing.two },
-  live: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, paddingBottom: Spacing.one },
+  live: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    paddingBottom: Spacing.one,
+  },
   liveDot: { width: 8, height: 8, borderRadius: Radius.pill },
   hint: {
     flexDirection: 'row',

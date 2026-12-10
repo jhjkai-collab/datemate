@@ -1,10 +1,10 @@
 // ❤️ 저장한 장소 목록 (마이 탭)
-// 위에는 묶음 고르기(전체 / 밥 / 카페·술 / 놀거리), 아래에는 장소 줄들.
+// 위에는 묶음 고르기(전체 / 밥 / 카페·술 / 놀거리, 옆으로 미는 한 줄), 아래에는 장소 줄들.
 // - 묶음 고르기는 저장한 장소가 두 묶음 이상일 때만 보여요. (하나뿐이면 고를 필요가 없어서)
 // - 줄을 누르면 카카오맵이 열리고, ❤️ 를 누르면 저장을 취소해요. (줄이 접히며 사라져요)
 // - 처음에는 5곳만 보여 주고, "더 보기"로 전부 펼쳐요.
 import { useRef, useState } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Chip } from '@/components/chip';
 import { ThemedText } from '@/components/themed-text';
@@ -43,9 +43,9 @@ export function FavoriteList({ favorites, onRemove }: Props) {
     return (
       <Card tone="outline">
         <EmptyState
-          emoji="🤍"
+          emoji="♡"
           title="아직 저장한 장소가 없어요"
-          body="만남 화면의 장소 카드에서 🤍를 눌러 모아 보세요."
+          body="만남 화면의 장소 카드에서 ♡를 눌러 모아 보세요."
         />
       </Card>
     );
@@ -66,9 +66,13 @@ export function FavoriteList({ favorites, onRemove }: Props) {
 
   return (
     <View>
-      {/* 묶음 고르기 (괄호 안 숫자 = 저장한 장소 수) */}
+      {/* 묶음 고르기 (숫자 = 저장한 장소 수). 좁은 폰에서도 줄바꿈 없이 옆으로 밀어서 봐요 */}
       {groups.length >= 2 && (
-        <View style={styles.chips}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chips}>
           <Chip
             label={`전체 ${favorites.length}`}
             selected={active === null}
@@ -82,7 +86,7 @@ export function FavoriteList({ favorites, onRemove }: Props) {
               onPress={() => setFilter(group.title)}
             />
           ))}
-        </View>
+        </ScrollView>
       )}
 
       {shown.map((favorite) => (
@@ -196,12 +200,8 @@ function FavoriteRow({
 }
 
 const styles = StyleSheet.create({
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-    marginBottom: Spacing.three,
-  },
+  chipScroll: { flexGrow: 0, marginBottom: Spacing.three },
+  chips: { flexDirection: 'row', gap: Spacing.two },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

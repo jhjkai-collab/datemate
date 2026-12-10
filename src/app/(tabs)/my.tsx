@@ -290,9 +290,7 @@ export default function MyScreen() {
                         variant="ghost"
                         size="sm"
                         label={
-                          showAllPast
-                            ? '접기'
-                            : `지난 만남 ${past.length - PAST_PREVIEW}개 더 보기`
+                          showAllPast ? '접기' : `지난 만남 ${past.length - PAST_PREVIEW}개 더 보기`
                         }
                         onPress={() => setShowAllPast(!showAllPast)}
                         style={styles.selfCenter}
@@ -446,10 +444,7 @@ function SignupBanner({ onConnect, onDismiss }: { onConnect: () => void; onDismi
       </ThemedText>
       <KakaoButton label="카카오로 가입하기" onPress={onConnect} />
       {/* 조용한 글자 버튼. 누르면 이 안내는 다시 안 보여요 */}
-      <PressableScale
-        onPress={onDismiss}
-        accessibilityRole="button"
-        style={styles.dismissButton}>
+      <PressableScale onPress={onDismiss} accessibilityRole="button" style={styles.dismissButton}>
         <ThemedText type="small" themeColor="textSecondary">
           다시 보지 않기
         </ThemedText>
@@ -667,7 +662,10 @@ async function reportKakao(
   } else if (result === 'alreadyLinked') {
     await offerLogin(reload);
   } else if (result === 'failed') {
-    showAlert('카카오 연결을 마치지 못했어요', '잠시 뒤 다시 눌러 주세요. 지금 기록은 그대로 있어요.');
+    showAlert(
+      '카카오 연결을 마치지 못했어요',
+      '잠시 뒤 다시 눌러 주세요. 지금 기록은 그대로 있어요.',
+    );
   }
 }
 

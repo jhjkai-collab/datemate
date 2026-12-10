@@ -2,7 +2,7 @@
 //
 // 어떻게 동작하냐면:
 // - 처음엔 누구나 "보이지 않는 이름표(익명 로그인)"로 앱을 써요. (lib/auth.ts)
-// - "카카오로 기록 지키기" = 지금 이름표에 카카오 계정을 "붙이는" 것 (connectKakao)
+// - "카카오로 가입하기"(마이 탭 안내) = 지금 이름표에 카카오 계정을 "붙이는" 것 (connectKakao)
 //   → 이름표가 그대로라서 지금까지의 기록이 그대로 이어져요.
 // - 폰을 바꿨을 때 "카카오로 로그인" = 카카오가 붙은 예전 이름표로 "갈아타는" 것 (loginWithKakao)
 //   → 데이터베이스에서 내 만남을 다시 찾아와요. (utils/participants.ts 의 syncMyParticipations)
@@ -120,7 +120,7 @@ export async function loginWithKakao(): Promise<boolean> {
   return goToKakao('switch');
 }
 
-// 카카오에 다녀온 뒤, 기록 탭이 열릴 때 불러요. 무슨 일이 있었는지 알려 줘요.
+// 카카오에 다녀온 뒤, 마이 탭이 열릴 때 불러요. (알림 문구는 마이 탭(app/(tabs)/my.tsx)에 있어요) 무슨 일이 있었는지 알려 줘요.
 // - 'linked': 가입 완료  - 'switched': 로그인 완료  - 'alreadyLinked': 이미 가입된 카카오 계정
 // - 'failed': 실패  - null: 카카오에 다녀온 게 아님
 export async function finishPendingLogin(): Promise<

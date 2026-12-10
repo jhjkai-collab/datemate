@@ -31,7 +31,8 @@ export function estimateTravel(from: Coords, to: Coords): TravelEstimate {
   return { mode: 'transit', minutes: round5((km / TRANSIT_KMH) * 60 + TRANSIT_EXTRA_MIN), km };
 }
 
-// 화면에 보여 줄 글자. 예: "🚶 도보 약 10분" / "🚇 대중교통 약 25분"
+// 화면에 보여 줄 글자. 예: "🚶 걸어서 약 10분" / "🚇 대중교통 약 25분"
+// "도보"보다 "걸어서"가 더 쉽게 읽혀요. "약"은 대충 계산한 시간이라는 뜻이라 꼭 붙여요.
 export function formatTravel(t: TravelEstimate): string {
-  return t.mode === 'walk' ? `🚶 도보 약 ${t.minutes}분` : `🚇 대중교통 약 ${t.minutes}분`;
+  return t.mode === 'walk' ? `🚶 걸어서 약 ${t.minutes}분` : `🚇 대중교통 약 ${t.minutes}분`;
 }
