@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { InstagramLink } from '@/components/instagram-link';
 import { KakaoLoginButton } from '@/components/kakao-login-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -166,6 +167,8 @@ export default function HomeScreen() {
                   <KakaoLoginButton onPress={handleKakao} busy={kakaoBusy} />
                 </View>
               )}
+              {/* 맨 아래 구석: 작은 인스타그램 링크 */}
+              <InstagramLink />
             </View>
           </FadeIn>
         )}
