@@ -19,7 +19,9 @@ export default function TabsLayout() {
   return (
     <Tabs>
       {/* TabSlot: 지금 고른 탭의 화면이 들어가는 자리 */}
-      <TabSlot />
+      {/* style: 탭 화면이 남은 높이만큼만 차지하게 해요. 기본값(flexShrink: 0)은 내용만큼 길어져서
+          마이 탭처럼 내용이 길면 화면 밖으로 넘치고, 스크롤이 안 되고 아래 탭 줄도 밀려났어요. */}
+      <TabSlot style={styles.slot} />
       {/* TabList: 아래쪽 탭 버튼 줄 (role="tablist": 화면 읽기 프로그램에 "탭 목록"이라고 알려 줘요) */}
       <TabList
         role="tablist"
@@ -101,6 +103,8 @@ function TabButton({
 }
 
 const styles = StyleSheet.create({
+  // 남은 높이만 쓰고(flex: 1), 내용이 길어도 늘어나지 않게(minHeight: 0) → 안쪽 스크롤이 동작해요
+  slot: { flex: 1, flexShrink: 1, minHeight: 0 },
   bar: { flexDirection: 'row', paddingTop: Spacing.one, borderTopWidth: 1 },
   // 탭 버튼: 손가락으로 누르기 좋게 높이 56 이상
   button: {
