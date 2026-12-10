@@ -58,6 +58,7 @@ import {
   listPicks,
   listSlots,
   pickPlace,
+  reopenSession,
   setCompleted,
   summarize,
 } from '@/utils/plan';
@@ -494,6 +495,21 @@ export default function SessionScreen() {
     );
   }
 
+  // 완료된 만남 다시 고치기. 방장은 바로, 초대받은 사람은 모두에게 알리는 확인을 한 번 받아요.
+  async function handleReopen() {
+    if (isHost) {
+      handleComplete(false);
+      return;
+    }
+    const ok = await askConfirm({
+      title: '일정을 다시 고칠까요?',
+      message: '완료 표시가 풀리고, 모두가 다시 일정을 바꾸거나 다른 곳을 제안할 수 있어요.',
+      okText: '다시 고치기',
+    });
+    if (!ok) return;
+    saveAndReload(() => reopenSession(id), '다시 고치는 상태로 바꾸지 못했어요');
+  }
+
   // (웹) 지금 스크롤이 맨 위·맨 아래인지. getScrollableNode(): 웹에서 진짜 스크롤 상자(div)를 꺼내요.
   function scrollNode(): HTMLElement | undefined {
     return scrollRef.current?.getScrollableNode() as HTMLElement | undefined;
@@ -627,7 +643,7 @@ export default function SessionScreen() {
 
   const session = state;
   const completed = session.completedAt !== null;
-  // 확정·삭제·완료는 만남을 만든 사람만 (내 참여자 닉네임이 만든 사람과 같은지)
+  // 확정·완료·만남 정보는 만든 사람만 (내 참여자 닉네임이 만든 사람과 같은지). 일정 고치기는 참여자 누구나
   const isHost = participants.find((p) => p.id === myId)?.nickname === session.hostNickname;
   // 확정되고 좌표가 있는 장소들 (시간 순서). 2곳 이상이면 "전체 루트" 버튼이 보여요.
   const routePoints: RoutePoint[] = slots.flatMap((s) =>
@@ -977,14 +993,14 @@ export default function SessionScreen() {
               />
             )}
             {canComplete && !completed && main !== 'complete' && completeButton}
-            {/* 완료한 뒤 고칠 게 생기면 (만든 사람만) */}
-            {canComplete && completed && (
+            {/* 완료한 뒤 고칠 게 생기면: 만든 사람도, 초대받은 사람도 다시 고칠 수 있어요 */}
+            {completed && !planError && (
               <Button
                 variant="ghost"
                 size="md"
                 icon="✏️"
-                label="다시 편집하기"
-                onPress={() => handleComplete(false)}
+                label="다시 고치기"
+                onPress={handleReopen}
               />
             )}
           </View>

@@ -387,7 +387,12 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   }
 
   // 길이를 바꿀 수 있는지: 방장이고, 일정 완료 전일 때
-  const canResize = isHost && !completed;
+  // 일정 시간·길이 바꾸기: 참여자 누구나 (014 명령문). 완료된 뒤에는 아무도 못 바꿔요.
+  const canResize = !completed;
+  // 장소 확정·확정 취소: 방장만
+  const canDecide = isHost && !completed;
+  // 지우기: 방장은 다, 참여자는 아직 확정 안 된 일정만
+  const canDelete = canResize && (isHost || slot.confirmed === null);
   // 손잡이를 끄는 중인지 (끄는 동안 카드 테두리를 주인공 색으로 + 살짝 떠 보이게)
   const [stretching, setStretching] = useState(false);
 
@@ -404,6 +409,13 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   const pickers: Record<string, string[]> = {};
   for (const p of slotPicks) (pickers[p.place.id] ??= []).push(nickname(p.participantId));
 
+  // 확정된 곳과 다른 곳을 고른 사람들 (다른 곳 제안). 확정 상자 아래에 알려 줘요.
+  const suggesters = slot.confirmed
+    ? slotPicks
+        .filter((p) => p.place.id !== slot.confirmed?.id)
+        .map((p) => (p.participantId === myId ? '나' : `${nickname(p.participantId)}님`))
+    : [];
+
   // 모두(2명 이상)가 같은 곳을 골랐으면 한 줄로 알려 줘요. 확정만 남았다는 뜻이에요.
   const pickedIds = participants.map(
     (person) => slotPicks.find((p) => p.participantId === person.id)?.place.id ?? null,
@@ -412,7 +424,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
     participants.length >= 2 && pickedIds.every((id) => id !== null && id === pickedIds[0]);
   const matchNote =
     slot.confirmed === null && allSame
-      ? canResize
+      ? canDecide
         ? '모두 같은 곳을 골랐어요. 첫 번째 카드에서 ‘이곳으로 확정’을 눌러 주세요.'
         : '모두 같은 곳을 골랐어요.'
       : null;
@@ -521,7 +533,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
             softShadow(theme.shadow, stretching ? 2 : 1),
             canResize && styles.slotCardResizable,
           ]}>
-          {/* ① 시간 + 종류. 방장은 시간을 눌러 길이를 바꿀 수 있어요 (✎ 표시) */}
+          {/* ① 시간 + 종류. 시간을 눌러 길이를 바꿀 수 있어요 (✎ 표시, 참여자 누구나) */}
           <View style={styles.header}>
             <View style={styles.headerMain}>
               <Pressable
@@ -548,7 +560,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
                 <ThemedText type="smallBold">{SLOT_KINDS[slot.kind].label}</ThemedText>
               </View>
             </View>
-            {canResize && (
+            {canDelete && (
               <Pressable
                 onPress={() => props.onDelete(slot)}
                 hitSlop={12}
@@ -568,10 +580,29 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
               key={confirmed.id}
               place={confirmed}
               celebrate={celebrate}
-              canCancel={canResize}
+              canCancel={canDecide}
               onOpenMap={() => openMap(confirmed)}
               onCancel={() => props.onConfirm(slot, null)}
             />
+          )}
+
+          {/* 확정된 곳 말고 다른 곳을 고른 사람이 있으면: 누르면 카드를 펼쳐서 보여 줘요 */}
+          {confirmed && suggesters.length > 0 && !completed && (
+            <Pressable
+              onPress={() => setExpanded(true)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.suggestNote,
+                { backgroundColor: theme.accentSoft },
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText type="small" style={{ color: theme.accentText }}>
+                {suggesters.length === 1 && suggesters[0] === '나'
+                  ? '💬 내가 다른 곳을 골랐어요'
+                  : `💬 ${suggesters.join(', ')}이 다른 곳을 골랐어요`}
+                {isHost ? ' · 보고 바꿔서 확정할 수 있어요' : ''}
+              </ThemedText>
+            </Pressable>
           )}
 
           {/* ③ 누가 무엇을 골랐는지. 확정 후 접힌 칸에선 숨겨요 */}
@@ -594,7 +625,14 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
               accessibilityState={{ expanded }}
               style={({ pressed }) => [styles.selfStart, pressed && styles.pressed]}>
               <ThemedText type="smallBold" style={{ color: theme.accentText }}>
-                {expanded ? '다른 장소 접기 ▴' : '다른 장소 보기 ▾'}
+                {/* 방장은 "다른 장소 보기", 초대받은 사람은 "다른 곳 제안하기" (골라 두면 방장이 봐요) */}
+                {expanded
+                  ? isHost
+                    ? '다른 장소 접기 ▴'
+                    : '제안 접기 ▴'
+                  : isHost
+                    ? '다른 장소 보기 ▾'
+                    : '다른 곳 제안하기 ▾'}
               </ThemedText>
             </Pressable>
           )}
@@ -748,7 +786,7 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
             </Reveal>
           )}
 
-          {/* 칸 아래쪽: 일정 길이만큼 칸이 길어져요. 방장은 손잡이를 끌어서 칸을 쭉 늘리고 줄여요 */}
+          {/* 칸 아래쪽: 일정 길이만큼 칸이 길어져요. 손잡이를 끌어서 칸을 쭉 늘리고 줄여요 (참여자 누구나) */}
           <TimeStretch
             slot={slot}
             canResize={canResize}
@@ -1312,6 +1350,11 @@ const styles = StyleSheet.create({
   // 확정 상자
   confirmed: { borderRadius: Radius.md, borderWidth: 2, padding: Spacing.three, gap: Spacing.one },
   confirmedTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  suggestNote: {
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
   checkCircle: {
     width: 22,
     height: 22,

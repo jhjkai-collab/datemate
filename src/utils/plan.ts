@@ -244,8 +244,16 @@ export async function setCompleted(sessionId: string, done: boolean): Promise<vo
   if (error) throw error;
 }
 
+// 완료된 만남을 "다시 고치기" 상태로 돌려요. 참여자 누구나 할 수 있어요.
+// (만남 표는 방장만 바꿀 수 있어서, 데이터베이스의 작은 함수 reopen_session을 불러요. 014 명령문 필요)
+export async function reopenSession(sessionId: string): Promise<void> {
+  await ensureSignedIn();
+  const { error } = await supabase.rpc('reopen_session', { sid: sessionId });
+  if (error) throw error;
+}
+
 // 일정 칸의 끝 시각을 바꿔요. (타임라인에서 손잡이를 끌거나, 길이 바꾸기 창에서)
-// ⚠️ 서버에서 011_slot_resize.sql을 실행해야 바꿀 수 있어요. 만든 사람(방장)만 가능해요.
+// ⚠️ 서버에서 011_slot_resize.sql을 실행해야 바꿀 수 있어요. 014 명령문을 실행하면 참여자 누구나 바꿀 수 있어요.
 export async function resizeSlot(slotId: string, endAt: Date): Promise<void> {
   await ensureSignedIn(); // 익명 로그인 먼저 (lib/auth.ts)
   const { error } = await supabase
