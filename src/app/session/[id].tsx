@@ -16,9 +16,10 @@
 // 아직 참여하지 않은 사람이 이 화면에 오면 참여 화면(/join/id)으로 보내요.
 import * as Linking from 'expo-linking';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  type GestureResponderEvent,
   Pressable,
   Platform,
   RefreshControl,
@@ -179,12 +180,14 @@ export default function SessionScreen() {
   // 마지막 일정 뒤로 보여 줄 빈 시간 수. 처음엔 4시간, 화면 끝까지 내리면 4시간씩 늘어나요.
   const [extraHours, setExtraHours] = useState(EXTRA_HOURS);
   const [pull, setPull] = useState(0); // 맨 아래에서 얼마나 더 당겼는지 (0~1)
+  const [topPull, setTopPull] = useState(0); // (웹) 맨 위에서 얼마나 끌어내렸는지 (0~1, 다 차면 새로고침)
   const [extending, setExtending] = useState(false); // 시간을 늘리는 중인지
   // useRef: 화면을 다시 그리지 않고 값만 기억하는 상자. "지금 저장 중인지" 표시에 써요.
   const busy = useRef(false);
-  // 웹에서 "밑으로 끌기"를 계산할 때 쓰는 상자들
+  // 웹에서 "끝에서 더 끌기"를 계산할 때 쓰는 상자들
   const scrollRef = useRef<ScrollViewInstance>(null); // 스크롤 화면 자체
-  const touchStartY = useRef<number | null>(null); // 맨 아래에서 손가락을 댄 높이 (아니면 null)
+  // 손가락을 댄 높이와, 그때 맨 위·맨 아래였는지 (내용이 짧으면 둘 다일 수 있어요. 둘 다 아니면 null)
+  const touchFrom = useRef<{ y: number; top: boolean; bottom: boolean } | null>(null);
 
   // 만남 + 참여자 + 일정 + 각자 고른 장소를 불러와요.
   const loadAll = useCallback(async () => {
@@ -491,12 +494,66 @@ export default function SessionScreen() {
     );
   }
 
-  // (웹) 지금 스크롤이 맨 아래인지. getScrollableNode(): 웹에서 진짜 스크롤 상자(div)를 꺼내요.
+  // (웹) 지금 스크롤이 맨 위·맨 아래인지. getScrollableNode(): 웹에서 진짜 스크롤 상자(div)를 꺼내요.
+  function scrollNode(): HTMLElement | undefined {
+    return scrollRef.current?.getScrollableNode() as HTMLElement | undefined;
+  }
   function isAtBottom(): boolean {
-    const node = scrollRef.current?.getScrollableNode() as HTMLElement | undefined;
+    const node = scrollNode();
     if (!node) return false;
     return node.scrollTop + node.clientHeight >= node.scrollHeight - 4;
   }
+  function isAtTop(): boolean {
+    return (scrollNode()?.scrollTop ?? 1) <= 0;
+  }
+
+  // (웹) 끝에서 더 끈 거리를 0~1로 바꿔서 알려 줘요. 위쪽은 새로고침, 아래쪽은 시간 늘리기.
+  function setEdgePull(edge: 'top' | 'bottom', distance: number) {
+    const amount = Math.max(0, Math.min(1, distance / PULL_DISTANCE));
+    if (edge === 'top') setTopPull(amount);
+    else setPull(amount);
+  }
+  // (웹) 손을 뗐을 때(휠은 멈췄을 때): 다 찼으면 실행, 덜 찼으면 취소
+  function releaseEdge(edge: 'top' | 'bottom') {
+    if (edge === 'top') {
+      if (topPull >= 1) handleRefresh();
+      setTopPull(0);
+    } else if (pull >= 1) {
+      extendHours();
+    } else {
+      setPull(0);
+    }
+  }
+
+  // ── (웹) 컴퓨터 마우스 휠로도 "끝에서 더 당기기" ──
+  // 맨 아래에서 휠을 더 내리면 동그라미가 차고, 맨 위에서 휠을 더 올리면 새로고침이 차요.
+  // 휠을 멈추고 0.25초가 지나면 "손을 뗀 것"으로 쳐요.
+  const wheelEdge = useRef<{ edge: 'top' | 'bottom'; distance: number } | null>(null);
+  const wheelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // useEffectEvent: 휠 감시는 한 번만 붙이고, 그 안에서는 늘 최신 값(topPull, pull 등)을 써요
+  const onWheel = useEffectEvent((deltaY: number) => {
+    if (completed || extending || refreshing) return;
+    const edge = deltaY > 0 && isAtBottom() ? 'bottom' : deltaY < 0 && isAtTop() ? 'top' : null;
+    if (!edge) return;
+    const prev = wheelEdge.current?.edge === edge ? wheelEdge.current.distance : 0;
+    const distance = prev + Math.abs(deltaY) / 3; // 휠 한 칸에 너무 빨리 차지 않게
+    wheelEdge.current = { edge, distance };
+    setEdgePull(edge, distance);
+    if (wheelTimer.current) clearTimeout(wheelTimer.current);
+    wheelTimer.current = setTimeout(() => {
+      wheelEdge.current = null;
+      onWheelEnd(edge);
+    }, 250);
+  });
+  const onWheelEnd = useEffectEvent((edge: 'top' | 'bottom') => releaseEdge(edge));
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = scrollRef.current?.getScrollableNode() as HTMLElement | undefined;
+    if (!node) return;
+    const listener = (event: WheelEvent) => onWheel(event.deltaY);
+    node.addEventListener('wheel', listener, { passive: true });
+    return () => node.removeEventListener('wheel', listener);
+  }, [state]); // 화면 내용이 처음 그려진 뒤(state가 바뀐 뒤) 스크롤 상자에 붙여요
 
   // 시간 4시간 늘리기: 잠깐 빙글빙글 돈 뒤 늘려요 (당기기 또는 동그라미 누르기)
   function extendHours() {
@@ -652,24 +709,44 @@ export default function SessionScreen() {
         }}
         scrollEventThrottle={32} // 0.03초마다 확인 (동그라미가 부드럽게 차오르게)
         ref={scrollRef}
-        // ── 웹 전용 "밑으로 끌기" ──
-        // 웹은 화면 끝에서 고무줄처럼 더 내려가지 않아서 onScroll로는 못 재요.
-        // 대신 맨 아래에서 손가락을 위로 민 거리(= 화면을 밑으로 끈 거리)를 직접 재요.
+        // ── 웹 전용 "끝에서 더 끌기" (안드로이드·아이폰 브라우저) ──
+        // 웹은 화면 끝에서 고무줄처럼 더 늘어나지 않아서 onScroll·당겨서 새로고침이 안 돼요.
+        // 대신 손가락을 끝에서 더 민 거리를 직접 재요.
+        //  - 맨 위에서 아래로 끌기 → 새로고침 (아이폰의 당겨서 새로고침과 같아요)
+        //  - 맨 아래에서 위로 밀기 → 시간 4시간 더 보기 (아이폰과 같아요)
         onTouchStart={(event) => {
-          if (Platform.OS !== 'web' || completed || extending) return;
-          touchStartY.current = isAtBottom() ? event.nativeEvent.pageY : null;
+          if (Platform.OS !== 'web' || completed || extending || refreshing) return;
+          const top = isAtTop();
+          const bottom = isAtBottom();
+          touchFrom.current = top || bottom ? { y: touchY(event), top, bottom } : null;
         }}
         onTouchMove={(event) => {
-          if (touchStartY.current === null) return;
-          const dragged = touchStartY.current - event.nativeEvent.pageY; // 위로 민 거리
-          setPull(Math.max(0, Math.min(1, dragged / PULL_DISTANCE)));
+          const from = touchFrom.current;
+          if (!from) return;
+          const moved = touchY(event) - from.y; // 아래로 끌면 +, 위로 밀면 -
+          // 움직인 방향으로 어느 쪽인지 정해요 (맨 위에서 아래로 = 새로고침, 맨 아래에서 위로 = 시간 늘리기)
+          setEdgePull('top', from.top && moved > 0 ? moved : 0);
+          setEdgePull('bottom', from.bottom && moved < 0 ? -moved : 0);
         }}
         onTouchEnd={() => {
-          if (touchStartY.current === null) return;
-          touchStartY.current = null;
-          if (pull >= 1) extendHours();
-          else setPull(0); // 덜 끌었거나 다시 내렸으면 취소
+          if (!touchFrom.current) return;
+          touchFrom.current = null;
+          releaseEdge(topPull > 0 ? 'top' : 'bottom');
         }}>
+        {/* (웹) 맨 위에서 끌어내리는 동안 / 새로고침하는 동안 보이는 안내 (아이폰은 기본 빙글빙글이 대신해요) */}
+        {Platform.OS === 'web' && (topPull > 0 || refreshing) && (
+          <View style={styles.pullDown}>
+            {refreshing ? (
+              <ActivityIndicator color={theme.accent} />
+            ) : (
+              <ThemedText
+                type="caption"
+                style={{ color: topPull >= 1 ? theme.accentText : theme.textSecondary }}>
+                {topPull >= 1 ? '↻ 놓으면 새로고침' : '↓ 더 당기면 새로고침'}
+              </ThemedText>
+            )}
+          </View>
+        )}
         {/* ── 1. 머리: 뱃지 + 제목 + 언제·어디서·누구랑 ──
             화면이 열릴 때 아래에서 살짝 떠오르며 나타나요. (등장 애니메이션은 이 화면에서 여기 한 번만) */}
         <FadeIn style={styles.header}>
@@ -1077,6 +1154,7 @@ const styles = StyleSheet.create({
   centerText: { textAlign: 'center' },
   selfStart: { alignSelf: 'flex-start' },
   dayBody: { gap: Spacing.two },
+  pullDown: { alignItems: 'center', justifyContent: 'center', height: 36 },
   leave: { alignSelf: 'center', marginTop: Spacing.four },
   pressed: { opacity: 0.6 },
   content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: Spacing.five * 2 },
@@ -1173,3 +1251,14 @@ const styles = StyleSheet.create({
   // 아래 버튼
   actions: { gap: Spacing.two },
 });
+
+// 손가락의 화면 높이(pageY)를 꺼내요.
+// 아이폰 앱은 nativeEvent.pageY에 바로 있지만, 웹 브라우저의 터치 이벤트에는 pageY가 없고
+// touches(지금 닿아 있는 손가락들) 목록 안에 들어 있어요. (손을 뗄 때는 changedTouches)
+function touchY(event: GestureResponderEvent): number {
+  const native = event.nativeEvent as GestureResponderEvent['nativeEvent'] & {
+    touches?: ArrayLike<{ pageY: number }>;
+    changedTouches?: ArrayLike<{ pageY: number }>;
+  };
+  return native.pageY ?? native.touches?.[0]?.pageY ?? native.changedTouches?.[0]?.pageY ?? 0;
+}

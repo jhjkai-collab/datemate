@@ -67,8 +67,6 @@ import { formatClock } from '@/utils/timeline';
 
 const PAST_PREVIEW = 5; // 지난 만남은 처음에 5개만 보여 줘요 (나머지는 "더 보기")
 const DATE_TILE = 52; // 만남 카드 왼쪽 날짜 상자의 너비
-// 웹은 카드 오른쪽 위에 ✕ 버튼이 겹쳐요. 제목이 그 밑으로 들어가지 않게 자리를 비워 둬요
-const WEB_CLOSE_SPACE = Platform.OS === 'web' ? Spacing.five : 0;
 
 export default function MyScreen() {
   const theme = useTheme();
@@ -197,7 +195,7 @@ export default function MyScreen() {
   const past = now ? list.filter((s) => daysFrom(now, s.endDate ?? s.meetAt) < 0) : list;
   const shownPast = showAllPast ? past : past.slice(0, PAST_PREVIEW);
   // 밀어서 지우기는 눈에 안 보이는 기능이라 한 줄로 알려 줘요 (웹은 ✕가 보여서 필요 없어요)
-  const swipeHint = Platform.OS === 'web' ? undefined : '왼쪽으로 밀면 목록에서 지울 수 있어요';
+  const swipeHint = '왼쪽으로 밀면 목록에서 지울 수 있어요';
 
   function renderMeeting(session: Session, isUpcoming: boolean) {
     return (
@@ -796,7 +794,7 @@ const styles = StyleSheet.create({
   meetingCard: { borderRadius: Radius.lg, padding: Spacing.three, gap: Spacing.three },
   meetingTop: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   meetingInfo: { flex: 1, gap: Spacing.half },
-  meetingTitle: { fontWeight: 700, paddingRight: WEB_CLOSE_SPACE },
+  meetingTitle: { fontWeight: 700 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   dateTile: {
     width: DATE_TILE,

@@ -1,12 +1,12 @@
 // 📅 언제 만나요? — 당일치기 / 1박 이상을 고르고 날짜를 정하는 칸이에요.
-// - 당일치기: 지금처럼 날짜·시간 하나 (date-time-field)
+// - 당일치기: 달력에서 날짜 하나를 눌러요.
 // - 1박 이상: 항공권 예매처럼 달력에서 "가는 날" → "오는 날"을 차례로 눌러요.
-//   첫날 만나는 시각은 아래 ➖ ➕ 로 30분씩 바꿔요.
-// 아이폰·웹 모두 같은 코드(React Native 부품만)로 그려요.
+// 만나는 시각은 둘 다 아래 ➖ ➕ 로 30분씩 바꿔요.
+// 아이폰·안드로이드·컴퓨터 모두 똑같이 보이도록, 기기 기본 날짜 고르기 대신
+// React Native 부품만으로 직접 그렸어요. (예전에는 아이폰은 아이폰 달력, 웹은 브라우저 입력칸이라 달랐어요)
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { DateTimeField } from '@/components/date-time-field';
 import { ThemedText } from '@/components/themed-text';
 import { PressableScale } from '@/components/ui-kit';
 import { Radius, Spacing } from '@/constants/theme';
@@ -47,6 +47,11 @@ export function TripDateField({ meetAt, endDate, onChange }: Props) {
   function handleDay(day: Date) {
     const withTime = new Date(day);
     withTime.setHours(meetAt.getHours(), meetAt.getMinutes(), 0, 0); // 시각은 그대로
+    if (!isTrip) {
+      // 당일치기: 그날로 바로 정해요. 오늘인데 시각이 이미 지났으면 다음 30분 칸으로 미뤄요.
+      onChange(withTime < new Date() ? nextSlot() : withTime, null);
+      return;
+    }
     if (!picking) {
       // 첫 번째 누름 = 가는 날. 오는 날을 고를 때까지 기다려요.
       setPicking(true);
@@ -104,10 +109,7 @@ export function TripDateField({ meetAt, endDate, onChange }: Props) {
         })}
       </View>
 
-      {!isTrip ? (
-        // 당일치기: 날짜·시간 하나
-        <DateTimeField value={meetAt} onChange={(date) => onChange(date, null)} />
-      ) : (
+      {isTrip && (
         <>
           {/* 고른 기간 요약: "12/20 (토) → 12/22 (월) · 2박 3일" */}
           <View style={[styles.summary, { borderColor: theme.accent }]}>
@@ -120,47 +122,56 @@ export function TripDateField({ meetAt, endDate, onChange }: Props) {
               </ThemedText>
             </View>
           </View>
-
-          <MonthCalendar
-            start={startOfDay(meetAt)}
-            end={picking || !endDate ? null : endDate}
-            maxEnd={picking ? addDays(startOfDay(meetAt), MAX_NIGHTS) : null}
-            onPick={handleDay}
-          />
-
-          {/* 첫날 만나는 시각 */}
-          <View
-            style={[
-              styles.timeRow,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-            ]}>
-            <ThemedText type="smallBold">첫날 만나는 시간</ThemedText>
-            <View style={styles.timeControls}>
-              <PressableScale
-                onPress={() => shiftTime(-STEP_MIN)}
-                accessibilityLabel="30분 일찍"
-                style={[styles.timeButton, { backgroundColor: theme.accentSoft }]}>
-                <ThemedText type="heading" style={{ color: theme.accentText }}>
-                  －
-                </ThemedText>
-              </PressableScale>
-              <ThemedText type="heading" style={styles.time}>
-                {hh}:{mm}
-              </ThemedText>
-              <PressableScale
-                onPress={() => shiftTime(STEP_MIN)}
-                accessibilityLabel="30분 늦게"
-                style={[styles.timeButton, { backgroundColor: theme.accentSoft }]}>
-                <ThemedText type="heading" style={{ color: theme.accentText }}>
-                  ＋
-                </ThemedText>
-              </PressableScale>
-            </View>
-          </View>
         </>
       )}
+
+      {/* 달력 (당일치기는 하루만, 1박 이상은 가는 날~오는 날을 칠해요) */}
+      <MonthCalendar
+        start={startOfDay(meetAt)}
+        end={!isTrip || picking || !endDate ? null : endDate}
+        maxEnd={isTrip && picking ? addDays(startOfDay(meetAt), MAX_NIGHTS) : null}
+        onPick={handleDay}
+      />
+
+      {/* 만나는 시각 (1박 이상이면 첫날) */}
+      <View
+        style={[
+          styles.timeRow,
+          { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+        ]}>
+        <ThemedText type="smallBold">{isTrip ? '첫날 만나는 시간' : '만나는 시간'}</ThemedText>
+        <View style={styles.timeControls}>
+          <PressableScale
+            onPress={() => shiftTime(-STEP_MIN)}
+            accessibilityLabel="30분 일찍"
+            style={[styles.timeButton, { backgroundColor: theme.accentSoft }]}>
+            <ThemedText type="heading" style={{ color: theme.accentText }}>
+              －
+            </ThemedText>
+          </PressableScale>
+          <ThemedText type="heading" style={styles.time}>
+            {hh}:{mm}
+          </ThemedText>
+          <PressableScale
+            onPress={() => shiftTime(STEP_MIN)}
+            accessibilityLabel="30분 늦게"
+            style={[styles.timeButton, { backgroundColor: theme.accentSoft }]}>
+            <ThemedText type="heading" style={{ color: theme.accentText }}>
+              ＋
+            </ThemedText>
+          </PressableScale>
+        </View>
+      </View>
     </View>
   );
+}
+
+// 지금 이후 가장 가까운 30분 칸 (예: 14:10 → 14:30)
+function nextSlot(): Date {
+  const next = new Date();
+  next.setSeconds(0, 0);
+  next.setMinutes(Math.ceil((next.getMinutes() + 1) / STEP_MIN) * STEP_MIN);
+  return next;
 }
 
 // 요약 줄의 "가는 날 / 오는 날" 한쪽

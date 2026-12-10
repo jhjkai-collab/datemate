@@ -1386,6 +1386,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     cursor: 'ns-resize', // 웹: 마우스를 올리면 위아래 화살표
     userSelect: 'none', // 웹: 끌 때 글자가 선택되지 않게
+    // 웹(안드로이드·아이폰 브라우저): 손잡이 위에서 손가락을 움직이면 화면 스크롤 대신 손잡이가 끌려요.
+    // (이게 없으면 휴대폰 브라우저에서는 끌기가 시작되자마자 화면이 스크롤돼서 끌기가 끊겨요)
+    touchAction: 'none',
   },
   grip: { width: 44, height: 5, borderRadius: 3 },
 });

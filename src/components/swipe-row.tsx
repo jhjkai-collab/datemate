@@ -1,6 +1,6 @@
-// 왼쪽으로 밀면 빨간 "지우기" 버튼이 나오는 줄 (아이폰용).
+// 왼쪽으로 밀면 빨간 "지우기" 버튼이 나오는 줄.
 // react-native-gesture-handler의 ReanimatedSwipeable(아이폰 메일 앱처럼 밀기) 부품을 써요.
-// 웹에서는 swipe-row.web.tsx 가 대신 쓰여요. (마우스로 밀기는 불편해서 ✕ 버튼)
+// 웹(안드로이드·컴퓨터 브라우저)에서는 swipe-row.web.tsx 가 같은 동작을 해요. (위아래 스크롤이 막히지 않게)
 import { Pressable, StyleSheet } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Reanimated, {

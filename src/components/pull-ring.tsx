@@ -3,7 +3,7 @@
 // 다 차면 동그라미가 "톡" 커져서 "이제 놓아도 돼요"를 알려 주고,
 // 손을 떼면(loading) 빙글빙글 도는 표시로 바뀌어요.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Animated, Platform, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Animated, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { PressableScale } from '@/components/ui-kit';
@@ -46,9 +46,7 @@ export function PullRing({ progress, loading, hours, onPress }: Props) {
     ? `${hours}시간 더 펼치는 중…`
     : full
       ? `놓으면 ${hours}시간 더 보여요`
-      : Platform.OS === 'web'
-        ? `눌러서 ${hours}시간 더 보기`
-        : `더 당기거나 눌러서 ${hours}시간 더 보기`;
+      : `더 당기거나 눌러서 ${hours}시간 더 보기`; // 아이폰·안드로이드·컴퓨터(휠) 모두 같아요
   const labelColor = full || loading ? theme.accentText : theme.textSecondary;
 
   return (
