@@ -16,7 +16,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { circle, rank, type Candidate, type GPlace } from './rank.ts';
 
-const GOOGLE_KEY = Deno.env.get('GOOGLE_PLACES_KEY') ?? '';
+// trim()과 replace: 키를 붙여 넣을 때 따라 들어온 공백·줄바꿈·보이지 않는 글자를 지워요.
+// (이런 글자가 섞이면 요청 머리글이 깨져서 구글에 닿지도 못해요)
+const GOOGLE_KEY = (Deno.env.get('GOOGLE_PLACES_KEY') ?? '').replace(/[^\x21-\x7e]/g, '').trim();
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 
 function publicKey(): string {
@@ -142,7 +144,12 @@ Deno.serve(async (req) => {
         },
       }),
     });
-    if (!res.ok) return reply({ source: 'error', ranked: [] }, 200, origin);
+    if (!res.ok) {
+      // 구글이 거절한 이유를 서버 기록(로그)에 남겨요. 키 값은 적지 않아요.
+      const why = (await res.text()).slice(0, 300);
+      console.error('google error', res.status, why);
+      return reply({ source: 'error', status: res.status, ranked: [] }, 200, origin);
+    }
     const json = await res.json();
     places = (json.places ?? []).map((p: Record<string, any>) => ({
       id: p.id,
@@ -154,8 +161,10 @@ Deno.serve(async (req) => {
       status: p.businessStatus,
       mapsUri: p.googleMapsUri,
     }));
-  } catch {
-    return reply({ source: 'error', ranked: [] }, 200, origin);
+  } catch (e) {
+    // 요청 자체가 실패한 경우(예: 키에 보이지 않는 글자가 섞임). 이유만 기록하고, 키 값은 적지 않아요.
+    console.error('google fetch failed', e instanceof Error ? e.message : String(e));
+    return reply({ source: 'error', why: 'fetch', ranked: [] }, 200, origin);
   }
 
   // 5) 짝짓고 점수 매기기 → 앱에는 카카오 id 기준으로 돌려줘요

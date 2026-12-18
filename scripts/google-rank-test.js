@@ -35,7 +35,7 @@ const env = Object.fromEntries(
 
   const { data, error } = await supabase.functions.invoke('google-rank', { body: { query, candidates } });
   if (error) throw error;
-  console.log('source:', data.source, data.reason ?? '');
+  console.log('source:', data.source, data.reason ?? '', data.status ?? '');
   for (const r of data.ranked.slice(0, 5)) {
     const name = candidates.find((c) => c.id === r.id)?.name;
     console.log(`  ${name}  ★${r.rating} (리뷰 ${r.count})  점수 ${r.score}`);
