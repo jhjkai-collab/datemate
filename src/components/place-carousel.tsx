@@ -205,6 +205,18 @@ export function PlaceCarousel({
     });
   }
 
+  // 🏆 추천 보기: 구글 평점 1순위 카드로 바로 넘겨요. (확정·고른 카드가 앞에 있으면 1순위가 뒤로 밀려서요)
+  // findIndex: 조건에 맞는 첫 번째 칸의 번호. 없으면 -1이라 버튼을 숨겨요.
+  const topIndex = places.findIndex((place) => place.google?.top);
+  function showTop() {
+    if (topIndex < 0 || spinning) return;
+    scrollRef.current?.scrollTo({ x: topIndex * interval, animated: !reduced });
+    indexRef.current = topIndex;
+    // 룰렛이 멈춘 것처럼 "딱!" 효과를 줘서 어느 카드인지 바로 보이게 해요
+    setLandedId(null);
+    setTimeout(() => setLandedId(places[topIndex].id), reduced ? 0 : 350);
+  }
+
   // 안내 줄 글: 돌리기 전 / 도는 중 / 멈춘 뒤
   const landedHere = landedId !== null && places.some((place) => place.id === landedId);
   const loud = spinning || landedHere; // 룰렛 중이거나 멈춘 뒤에는 주인공 색 굵은 글자로
@@ -225,6 +237,20 @@ export function PlaceCarousel({
             style={[styles.flex, { color: loud ? theme.accentText : theme.textSecondary }]}>
             {status}
           </ThemedText>
+          {/* 🏆 추천 보기: 구글 1순위가 있을 때만 보여요 */}
+          {topIndex >= 0 && (
+            <PressableScale
+              onPress={showTop}
+              disabled={spinning}
+              accessibilityRole="button"
+              accessibilityLabel="추천 장소 보기"
+              accessibilityHint="구글 평점 1순위 카드로 넘겨 줘요"
+              style={[styles.topBtn, { backgroundColor: theme.background, borderColor: theme.accent }]}>
+              <ThemedText type="smallBold" numberOfLines={1} style={{ color: theme.accentText }}>
+                🏆 추천
+              </ThemedText>
+            </PressableScale>
+          )}
           {/* 도는 동안에는 버튼이 주인공 색으로 "켜지고", 다시 누를 수 없어요 */}
           <PressableScale
             onPress={spin}
@@ -688,6 +714,15 @@ const styles = StyleSheet.create({
   spin: {
     height: 40,
     minWidth: 132, // 글자가 "두근두근…"으로 바뀌어도 버튼 크기가 그대로예요
+    paddingHorizontal: Spacing.three,
+    borderRadius: Radius.pill,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // 🏆 추천 버튼: 룰렛 버튼과 같은 높이, 더 짧게
+  topBtn: {
+    height: 40,
     paddingHorizontal: Spacing.three,
     borderRadius: Radius.pill,
     borderWidth: 1.5,
