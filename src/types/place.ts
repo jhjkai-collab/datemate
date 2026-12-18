@@ -10,5 +10,13 @@ export type Place = {
   kakaoUrl: string; // 카카오맵 상세 페이지 주소 (리뷰를 볼 수 있어요)
   tasteId: TasteId; // 어떤 취향으로 찾은 장소인지 (예: 'cafe')
   coords: { x: number; y: number } | null; // 지도 좌표 (x = 경도, y = 위도). 이동 시간 계산에 써요
-  // 나중에 구글 별점을 붙이면 여기에 rating?: number 같은 칸을 더하면 돼요. (? = 있어도 되고 없어도 되는 칸)
+  // 구글 평점 (? = 있어도 되고 없어도 되는 칸). 구글에서 같은 가게를 찾았을 때만 채워져요.
+  // ⚠️ 구글 약관상 평점은 저장하면 안 돼요. 그래서 화면에 보여 주기만 하고 DB에는 넣지 않아요.
+  google?: GoogleRating;
+};
+
+export type GoogleRating = {
+  rating: number; // 별점 (예: 4.6)
+  count: number; // 리뷰 수 (예: 812)
+  top: boolean; // 이 후보들 중 "데이트메이트 1순위"인지 (평점 + 리뷰 수로 계산)
 };

@@ -27,7 +27,7 @@ import { Button, PressableScale, softShadow } from '@/components/ui-kit';
 import { Motion, NATIVE_DRIVER, Radius, Spacing } from '@/constants/theme';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useTheme } from '@/hooks/use-theme';
-import type { Place } from '@/types/place';
+import type { GoogleRating, Place } from '@/types/place';
 import { showAlert } from '@/utils/dialog';
 import { toggleFavorite, useFavoriteIds } from '@/utils/favorites';
 import { googleMapUrl, kakaoMapUrl, naverMapUrl } from '@/utils/map-links';
@@ -475,6 +475,8 @@ function PlaceCard({
             {shortAddress(place.address)}
           </ThemedText>
         )}
+        {/* ③-2 구글 평점 (구글에서 같은 가게를 찾았을 때만 보여요) */}
+        {place.google && <RankBadge google={place.google} />}
       </View>
 
       {/* ④ 누가 골랐는지: 사람마다 작은 뱃지 */}
@@ -591,6 +593,37 @@ function PlaceCard({
 
 // ── 하트 (저장한 장소) ──
 // 저장 안 함: 회색 빈 하트 ♡ / 저장함: 빨간 하트 ❤️ + 주인공 색 테두리. 누르면 "뿅" 하고 커졌다 돌아와요.
+// 구글 평점 표시: 1순위면 🏆 알약 뱃지 + 별점 줄, 아니면 별점 줄만 작게.
+// "Google Maps" 글자는 구글 약관에서 요구하는 출처 표시예요 (평점을 지도 없이 보여 줄 때 꼭 적어야 해요).
+function RankBadge({ google }: { google: GoogleRating }) {
+  const theme = useTheme();
+  // 리뷰 수는 1,234처럼 쉼표를 넣어요
+  const count = google.count.toLocaleString('ko-KR');
+  return (
+    <View
+      // 구글 약관: 구글 정보는 우리 정보와 눈에 띄게 구분해야 해요 → 테두리 있는 작은 상자로 감싸요
+      style={[styles.rankRow, { backgroundColor: theme.background, borderColor: theme.border }]}
+      accessible
+      accessibilityLabel={`${google.top ? '구글 평점 1순위. ' : ''}구글 별점 ${google.rating}점, 리뷰 ${count}개`}>
+      {google.top && (
+        <View style={[styles.rankTop, { backgroundColor: theme.accent }]}>
+          <ThemedText type="caption" style={{ color: theme.onAccent }}>
+            🏆 1순위
+          </ThemedText>
+        </View>
+      )}
+      <ThemedText type="caption" numberOfLines={1} style={styles.flex}>
+        <ThemedText type="caption" style={{ color: theme.accentText }}>
+          ★ {google.rating.toFixed(1)}
+        </ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">
+          {` (${count}) · Google Maps`}
+        </ThemedText>
+      </ThemedText>
+    </View>
+  );
+}
+
 function HeartButton({
   saved,
   reduced,
@@ -694,6 +727,21 @@ const styles = StyleSheet.create({
   heartIcon: { fontSize: 16, lineHeight: 20, textAlign: 'center' },
   heartEmpty: { fontSize: 22, lineHeight: 24, fontWeight: 700 }, // 빈 하트 ♡는 글자라서 조금 크게
   info: { gap: Spacing.half },
+  // 구글 평점 상자: [🏆 1순위] ★ 4.6 (812) · Google Maps
+  rankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    marginTop: Spacing.half,
+    padding: Spacing.one,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  rankTop: {
+    borderRadius: Radius.pill,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.half,
+  },
   pickers: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   picker: {
     maxWidth: '100%',

@@ -31,6 +31,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot } from '@/types/plan';
 import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
+import { googleQuery, withGoogleRank } from '@/utils/google-rank';
 import { searchByQuery, searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl, type RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
@@ -84,7 +85,11 @@ function cachedSearch(area: string, tastes: TasteId[]): Promise<Place[]> {
   const key = `${area}|${tastes.join(',')}`;
   let promise = searchCache.get(key);
   if (!promise) {
-    promise = searchPlaces(area, tastes, 15);
+    // 카카오로 후보 15곳을 찾은 뒤 → 구글 평점을 붙이고 1순위를 맨 앞으로 (utils/google-rank.ts)
+    // 여기서 기억해 두니까, 같은 칸을 다시 열어도 구글을 또 부르지 않아요 (횟수 아끼기)
+    promise = searchPlaces(area, tastes, 15).then((places) =>
+      withGoogleRank(googleQuery(area, tastes), places),
+    );
     promise.catch(() => searchCache.delete(key)); // 실패한 검색은 기억하지 않아요 (다시 시도할 수 있게)
     searchCache.set(key, promise);
   }
