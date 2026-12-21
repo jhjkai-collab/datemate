@@ -31,7 +31,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Pick, PlaceSummary, Slot } from '@/types/plan';
 import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
-import { googleQuery, withGoogleRank } from '@/utils/google-rank';
+import { googleQuery, googleRank } from '@/utils/google-rank';
 import { searchByQuery, searchPlaces } from '@/utils/kakao';
 import { googleMapUrl, naverMapUrl, type RoutePoint } from '@/utils/map-links';
 import { openKakaoRoute } from '@/utils/open-route';
@@ -85,11 +85,9 @@ function cachedSearch(area: string, tastes: TasteId[]): Promise<Place[]> {
   const key = `${area}|${tastes.join(',')}`;
   let promise = searchCache.get(key);
   if (!promise) {
-    // 카카오로 후보 15곳을 찾은 뒤 → 구글 평점을 붙이고 1순위를 맨 앞으로 (utils/google-rank.ts)
-    // 여기서 기억해 두니까, 같은 칸을 다시 열어도 구글을 또 부르지 않아요 (횟수 아끼기)
-    promise = searchPlaces(area, tastes, 15).then((places) =>
-      withGoogleRank(googleQuery(area, tastes), places),
-    );
+    // 카카오로 후보 15곳만 찾아요. 구글 평점은 "⭐ 구글 평점순으로 보기"를 눌렀을 때만 불러요.
+    // (예전엔 여기서 구글도 자동으로 불렀는데, 한 달 900번 한도를 아끼려고 버튼으로 바꿨어요)
+    promise = searchPlaces(area, tastes, 15);
     promise.catch(() => searchCache.delete(key)); // 실패한 검색은 기억하지 않아요 (다시 시도할 수 있게)
     searchCache.set(key, promise);
   }
@@ -364,6 +362,12 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
   // 움직임 신호 두 개: 내가 방금 확정을 눌렀는지(확정 상자가 톡 나타나요), 내가 고른 횟수(내 동그라미가 통 튀어요)
   const [celebrate, setCelebrate] = useState(false);
   const [pickPulse, setPickPulse] = useState(0);
+  // 정렬 방식: 'kakao'(기본, 공짜) / 'google'(버튼을 눌렀을 때만, 구글 횟수를 1번 써요)
+  const [sortMode, setSortMode] = useState<'kakao' | 'google'>('kakao');
+  // 구글 순으로 줄 세운 목록. for = 어떤 카카오 목록으로 만든 건지 (목록이 바뀌면 다시 받아야 해서요)
+  const [ranked, setRanked] = useState<{ for: Place[]; list: Place[] } | null>(null);
+  const [ranking, setRanking] = useState(false); // 구글에 물어보는 중
+  const [rankNote, setRankNote] = useState<string | null>(null); // 실패했을 때 안내 글
 
   // 이 칸 종류에 맞는 장소를 찾아요. (밥이면 한식·일식…, 카페면 카페·술집…)
   const searchTastes = tastesForKind(slot.kind, tastes);
@@ -434,8 +438,33 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
         : '모두 같은 곳을 골랐어요.'
       : null;
 
+  // "⭐ 구글 평점순으로 보기" 버튼을 눌렀을 때
+  async function showGoogle() {
+    if (!Array.isArray(places) || ranking) return;
+    setRankNote(null);
+    // 이미 받아 둔 결과가 있으면 구글을 부르지 않고 바로 바꿔요
+    if (ranked?.for === places) {
+      setSortMode('google');
+      return;
+    }
+    setRanking(true);
+    // googleRank 안에도 기억 장소가 있어서, 다른 칸에서 같은 검색을 이미 했다면 공짜로 바로 와요
+    const result = await googleRank(googleQuery(area, searchTastes), places);
+    setRanking(false);
+    if (result) {
+      setRanked({ for: places, list: result });
+      setSortMode('google');
+    } else {
+      setRankNote('지금은 구글 평점을 불러올 수 없어요. 카카오 순서로 보여 드릴게요.');
+    }
+  }
+
+  // 추천 목록: 구글 순으로 보기를 골랐고, 지금 카카오 목록으로 받은 결과가 있으면 그것, 아니면 카카오 순서
+  const recommended =
+    sortMode === 'google' && ranked !== null && ranked.for === places ? ranked.list : places;
+  const googleShown = recommended !== places;
   // 카드에 보여 줄 목록: 직접 검색한 결과가 있으면 그것, 없으면 추천 목록
-  const shown = found ?? places;
+  const shown = found ?? recommended;
   // 카드 순서: ① 확정된 곳 → ② 누군가 고른 곳 (많이 고른 순) → ③ 나머지 추천·검색 결과
   // 상대가 뒤쪽 카드나 직접 검색으로 고른 곳도 맨 앞에서 바로 찾을 수 있게요.
   const listed = Array.isArray(shown) ? shown : [];
@@ -758,6 +787,47 @@ function SlotBlock({ slot, ...props }: TimelineProps & { slot: Slot }) {
                     </ThemedText>
                   </Pressable>
                 </View>
+              )}
+
+              {/* ⭐ 구글 평점순 보기: 추천 목록이 2곳 이상일 때만. 누를 때만 구글을 불러요 (횟수 아끼기) */}
+              {found === null && Array.isArray(places) && places.length >= 2 && (
+                <View style={styles.rankBar}>
+                  {googleShown ? (
+                    <>
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        numberOfLines={1}
+                        style={styles.flex}>
+                        ⭐ 구글 평점 높은 순이에요
+                      </ThemedText>
+                      <Pressable
+                        onPress={() => setSortMode('kakao')}
+                        hitSlop={12}
+                        accessibilityRole="button"
+                        style={({ pressed }) => pressed && styles.pressed}>
+                        <ThemedText type="smallBold" style={{ color: theme.accentText }}>
+                          기본 순서로
+                        </ThemedText>
+                      </Pressable>
+                    </>
+                  ) : (
+                    <Button
+                      label="⭐ 구글 평점순으로 보기"
+                      size="sm"
+                      variant="outline"
+                      onPress={showGoogle}
+                      loading={ranking}
+                      accessibilityHint="구글 지도 별점이 높은 곳부터 보여 줘요"
+                      style={styles.flex}
+                    />
+                  )}
+                </View>
+              )}
+              {rankNote !== null && found === null && (
+                <ThemedText type="caption" themeColor="textSecondary">
+                  {rankNote}
+                </ThemedText>
               )}
 
               <CardList
@@ -1350,6 +1420,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   flex: { flex: 1 },
   selfStart: { alignSelf: 'flex-start' },
+  // ⭐ 구글 평점순 줄: [⭐ 구글 평점 높은 순이에요 ……… 기본 순서로] 또는 꽉 찬 버튼 하나
+  rankBar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 40 },
   underline: { textDecorationLine: 'underline' },
 
   // 확정 상자
