@@ -36,8 +36,11 @@ const env = Object.fromEntries(
   const { data, error } = await supabase.functions.invoke('google-rank', { body: { query, candidates } });
   if (error) throw error;
   console.log('source:', data.source, data.reason ?? '', data.status ?? '');
-  for (const r of data.ranked.slice(0, 5)) {
-    const name = candidates.find((c) => c.id === r.id)?.name;
+  // extra = 후보에 없었는데 구글에서 인기 있어서 새로 더해진 가게
+  const extra = data.extra ?? [];
+  console.log(`평점 붙은 곳: 원래 후보 ${data.ranked.length}곳 + 새로 찾은 곳 ${extra.length}곳`);
+  for (const r of [...data.ranked, ...extra].sort((a, b) => b.score - a.score).slice(0, 5)) {
+    const name = r.doc?.place_name ?? candidates.find((c) => c.id === r.id)?.name;
     console.log(`  ${name}  ★${r.rating} (리뷰 ${r.count})  점수 ${r.score}`);
   }
 })().catch((e) => {

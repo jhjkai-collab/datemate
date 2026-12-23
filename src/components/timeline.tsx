@@ -85,10 +85,10 @@ function cachedSearch(area: string, tastes: TasteId[]): Promise<Place[]> {
   const key = `${area}|${tastes.join(',')}`;
   let promise = searchCache.get(key);
   if (!promise) {
-    // 카카오로 후보 15곳을 찾은 뒤 → 구글 평점을 붙이고 1순위를 맨 앞으로 (utils/google-rank.ts)
+    // 카카오로 후보 15곳을 찾은 뒤 → 구글 평점을 붙이고, 평점 있는 곳을 앞으로 (utils/google-rank.ts)
     // 여기서 기억해 두니까, 같은 칸을 다시 열어도 구글을 또 부르지 않아요 (횟수 아끼기)
     promise = searchPlaces(area, tastes, 15).then((places) =>
-      withGoogleRank(googleQuery(area, tastes), places),
+      withGoogleRank(googleQuery(area, tastes), places, tastes[0]),
     );
     promise.catch(() => searchCache.delete(key)); // 실패한 검색은 기억하지 않아요 (다시 시도할 수 있게)
     searchCache.set(key, promise);

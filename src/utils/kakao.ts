@@ -9,7 +9,7 @@ import type { Place } from '@/types/place';
 import type { TasteId } from '@/types/session';
 
 // 카카오가 돌려주는 장소 한 개의 모양 (필요한 칸만 적었어요)
-type KakaoDocument = {
+export type KakaoDocument = {
   id: string;
   place_name: string;
   category_name: string; // 예: "음식점 > 한식 > 육류,고기"
@@ -38,7 +38,7 @@ async function searchKeyword(query: string, category?: string): Promise<KakaoDoc
 }
 
 // 카카오 모양 → 앱 모양(Place)으로 바꿔요.
-function toPlace(doc: KakaoDocument, tasteId: TasteId): Place {
+export function toPlace(doc: KakaoDocument, tasteId: TasteId): Place {
   // "음식점 > 한식 > 육류,고기" → 마지막 칸 "육류,고기"만 써요.
   const parts = doc.category_name.split(' > ');
   return {
